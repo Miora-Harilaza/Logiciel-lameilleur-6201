@@ -19,8 +19,12 @@ import type {
   PaymentMethod,
   SchoolClass,
   SchoolEvent,
+  EventCategory,
+  Grade,
   Student,
+  Subject,
   Teacher,
+  Term,
 } from "../types";
 
 export interface StudentInput {
@@ -44,6 +48,15 @@ export interface ClassInput {
   teacherId: string | null;
   capacity: number;
   room: string;
+}
+
+export interface EventInput {
+  title: string;
+  date: string;
+  time: string;
+  category: EventCategory;
+  location: string;
+  description: string;
 }
 
 export interface PaymentInput {
@@ -106,6 +119,59 @@ export interface ContactInput {
   message: string;
 }
 
+export interface SubjectInput {
+  name: string;
+  level: LevelCode;
+  coefficient: number;
+  teacherId: string | null;
+}
+
+export interface GradeInput {
+  studentId: string;
+  subjectId: string;
+  term: Term;
+  /** Note sur 20, ou null pour une évaluation par observation. */
+  value: number | null;
+  comment: string;
+}
+
+/** Une ligne du tableau de classe : notes par matière, moyenne et rang. */
+export interface ReportRow {
+  student: Student;
+  grades: Record<string, Grade | undefined>;
+  average: number | null;
+  rank: number | null;
+}
+
+export interface ClassReport {
+  classId: string;
+  className: string;
+  term: Term;
+  subjects: Subject[];
+  rows: ReportRow[];
+  evaluation: "note" | "observation";
+}
+
+export interface SubjectResult {
+  subject: Subject;
+  grade: Grade | null;
+  teacherName: string | null;
+}
+
+export interface TermResult {
+  term: Term;
+  subjects: SubjectResult[];
+  average: number | null;
+  rank: number | null;
+  classSize: number;
+}
+
+export interface StudentReport {
+  student: Student;
+  className: string;
+  terms: TermResult[];
+}
+
 export interface Repository {
   // Élèves
   listStudents(): Promise<Student[]>;
@@ -116,6 +182,17 @@ export interface Repository {
   restoreStudent(id: string): Promise<void>;
   deleteStudent(id: string): Promise<void>;
   getStudentAccount(studentId: string): Promise<StudentAccount>;
+
+  // Notes & matières
+  listSubjects(): Promise<Subject[]>;
+  createSubject(input: SubjectInput): Promise<Subject>;
+  updateSubject(id: string, input: SubjectInput): Promise<Subject>;
+  deleteSubject(id: string): Promise<void>;
+  listGrades(): Promise<Grade[]>;
+  saveGrade(input: GradeInput, recordedBy: string | null): Promise<Grade>;
+  deleteGrade(id: string): Promise<void>;
+  getClassReport(classId: string, term: Term): Promise<ClassReport>;
+  getStudentReport(studentId: string): Promise<StudentReport | null>;
 
   // Classes
   listClasses(): Promise<SchoolClass[]>;
@@ -145,6 +222,9 @@ export interface Repository {
 
   // Contenu public
   listEvents(): Promise<SchoolEvent[]>;
+  createEvent(input: EventInput): Promise<SchoolEvent>;
+  updateEvent(id: string, input: EventInput): Promise<SchoolEvent>;
+  deleteEvent(id: string): Promise<void>;
   listNews(): Promise<NewsItem[]>;
   listAlbums(): Promise<GalleryAlbum[]>;
 

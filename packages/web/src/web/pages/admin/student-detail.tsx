@@ -11,6 +11,7 @@ import { ageFrom, formatAr, formatDate, initials } from "@/lib/format";
 import { levelLabel } from "@/lib/levels";
 import { printReceipt, printStudentCard } from "@/lib/print";
 import { StudentFormModal } from "./student-form";
+import { StudentGrades } from "@/components/grades/student-grades";
 import type { ChargeStatus } from "@/lib/data";
 
 export default function StudentDetailPage() {
@@ -138,6 +139,8 @@ function StudentDetailView() {
           </div>
         </section>
       </div>
+
+      {can(role, "grades.read") && <StudentGrades studentId={s.id} />}
 
       <section className="card p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

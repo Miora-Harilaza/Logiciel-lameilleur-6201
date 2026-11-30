@@ -252,7 +252,41 @@ export interface SchoolData {
   attendance: AttendanceRecord[];
   leaves: LeaveRequest[];
   activity: ActivityItem[];
+  subjects: Subject[];
+  grades: Grade[];
   receiptSeq: number;
   inscriptionSeq: number;
   matriculeSeq: number;
+}
+
+export type Term = 1 | 2 | 3;
+export const TERMS: Term[] = [1, 2, 3];
+export const TERM_LABELS: Record<Term, string> = { 1: "1er trimestre", 2: "2e trimestre", 3: "3e trimestre" };
+
+/** Jardin d'enfants et maternelle : observations pédagogiques. Élémentaire : notes sur 20. */
+export type EvaluationMode = "note" | "observation";
+
+export interface Subject {
+  id: string;
+  name: string;
+  level: LevelCode;
+  /** Coefficient utilisé pour la moyenne générale. */
+  coefficient: number;
+  /** Enseignant qui assure la matière à ce niveau. */
+  teacherId: string | null;
+  evaluation: EvaluationMode;
+}
+
+export interface Grade {
+  id: string;
+  studentId: string;
+  subjectId: string;
+  term: Term;
+  /** Note sur 20 (null pour une évaluation par observation). */
+  value: number | null;
+  /** Appréciation ou observation de l'enseignant. */
+  comment: string;
+  /** Enseignant qui a saisi la note. */
+  teacherId: string | null;
+  recordedAt: string;
 }

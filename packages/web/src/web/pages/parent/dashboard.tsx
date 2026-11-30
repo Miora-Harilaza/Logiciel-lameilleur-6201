@@ -8,6 +8,7 @@ import { useAttendance, useClasses, useEvents, useNews, useStudent, useStudentAc
 import { useAuth } from "@/lib/auth";
 import { ageFrom, formatAr, formatDate, initials, todayIso } from "@/lib/format";
 import { levelLabel } from "@/lib/levels";
+import { StudentGrades } from "@/components/grades/student-grades";
 import type { ChargeStatus } from "@/lib/data";
 
 export default function ParentDashboardPage() {
@@ -195,6 +196,10 @@ function ChildCard({ studentId }: { studentId: string }) {
         <p className="mt-3 text-xs text-mist-500">
           Pour régler une échéance, présentez-vous au secrétariat ou au comptable de l'école. Un reçu vous sera remis.
         </p>
+      </div>
+
+      <div className="border-t border-mist-200 p-5">
+        <StudentGrades studentId={s.id} />
       </div>
     </article>
   );

@@ -4,6 +4,7 @@ import type {
   DemoAccount,
   FeeStructure,
   GalleryAlbum,
+  Grade,
   Inscription,
   LevelCode,
   NewsItem,
@@ -13,6 +14,7 @@ import type {
   SchoolData,
   SchoolEvent,
   Student,
+  Subject,
   Teacher,
 } from "../types";
 import { CHARGE_MONTHS } from "../types";
@@ -21,7 +23,7 @@ import { CHARGE_MONTHS } from "../types";
 
 const SCHOOL_YEAR = "2026-2027";
 const TODAY = "2026-11-30";
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 
 function mulberry32(seed: number) {
   let t = seed;
@@ -332,6 +334,74 @@ export function buildSeed(): SchoolData {
     { id: "l3", employeeName: "Tovo Andrianina", type: "Congé exceptionnel", startDate: "2026-12-14", endDate: "2026-12-14", status: "en_attente" as const },
   ];
 
+  // ---- Matières & notes (trimestre 1) ----
+  const OBSERVATION_LEVELS: LevelCode[] = ["JE", "PS", "MS", "GS"];
+  const OBSERVATION_SUBJECTS = ["Langage oral et écrit", "Motricité et graphisme", "Découverte du monde"];
+  const ELEMENTARY_SUBJECTS: { name: string; coefficient: number }[] = [
+    { name: "Français", coefficient: 4 },
+    { name: "Mathématiques", coefficient: 4 },
+    { name: "Sciences et histoire-géographie", coefficient: 2 },
+    { name: "Anglais", coefficient: 1 },
+    { name: "Éducation physique et sportive", coefficient: 1 },
+  ];
+  const subjects: Subject[] = [];
+  CLASS_LEVELS.forEach((level) => {
+    const classTeacherId = classes.find((c) => c.level === level)?.teacherId ?? null;
+    if (OBSERVATION_LEVELS.includes(level)) {
+      OBSERVATION_SUBJECTS.forEach((name, i) =>
+        subjects.push({ id: `sub-${level}-${i + 1}`, name, level, coefficient: 1, teacherId: classTeacherId, evaluation: "observation" }),
+      );
+      return;
+    }
+    ELEMENTARY_SUBJECTS.forEach((item, i) =>
+      subjects.push({
+        id: `sub-${level}-${i + 1}`,
+        name: item.name,
+        level,
+        coefficient: item.coefficient,
+        teacherId: item.name.startsWith("Éducation physique") ? "t10" : classTeacherId,
+        evaluation: "note",
+      }),
+    );
+  });
+
+  const OBSERVATIONS = [
+    "Participe avec plaisir aux activités proposées.",
+    "Progresse régulièrement, à encourager.",
+    "Bonne concentration pendant les ateliers.",
+    "Doit gagner en autonomie, mais s'investit bien.",
+    "Enthousiaste et curieux, très bon esprit d'équipe.",
+    "Attention à poursuivre les efforts en classe.",
+  ];
+  const appreciation = (value: number) => {
+    if (value >= 16) return "Très bon travail, continuez ainsi.";
+    if (value >= 12) return "Bon travail, des progrès réguliers.";
+    if (value >= 8) return "Travail satisfaisant, à consolider.";
+    return "Fragile, un accompagnement personnalisé est nécessaire.";
+  };
+  const grades: Grade[] = [];
+  students
+    .filter((s) => s.status === "actif" && s.classId)
+    .forEach((s) => {
+      const level = classes.find((c) => c.id === s.classId)?.level;
+      subjects
+        .filter((sub) => sub.level === level)
+        .forEach((sub) => {
+          const isObservation = sub.evaluation === "observation";
+          const value = isObservation ? null : Math.min(19.5, Math.round((4 + rnd() * 16) * 2) / 2);
+          grades.push({
+            id: `g-${s.id}-${sub.id}-1`,
+            studentId: s.id,
+            subjectId: sub.id,
+            term: 1,
+            value,
+            comment: isObservation ? OBSERVATIONS[Math.floor(rnd() * OBSERVATIONS.length)] : appreciation(value ?? 0),
+            teacherId: sub.teacherId,
+            recordedAt: "2026-11-25T10:00:00",
+          });
+        });
+    });
+
   const activity = [
     { id: "a1", at: "2026-11-30T08:02:00", text: "Paiement de 85 000 Ar reçu pour Mialy Rakotonirina", kind: "paiement" as const },
     { id: "a2", at: "2026-11-29T08:20:00", text: "Nouvelle demande d'inscription : Tsiky Razafimandimby (MS)", kind: "inscription" as const },
@@ -357,6 +427,8 @@ export function buildSeed(): SchoolData {
     attendance,
     leaves,
     activity,
+    subjects,
+    grades,
     receiptSeq,
     inscriptionSeq: 35,
     matriculeSeq: matricule,

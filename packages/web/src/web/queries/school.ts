@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { repo } from "../lib/data";
-import type { ClassInput, ContactInput, InscriptionRequestInput, PaymentInput, StudentInput } from "../lib/data";
-import type { LevelCode } from "../lib/types";
+import type { ClassInput, ContactInput, EventInput, GradeInput, InscriptionRequestInput, PaymentInput, StudentInput, SubjectInput } from "../lib/data";
+import type { LevelCode, Term } from "../lib/types";
 // Seam vers l'API réelle : aujourd'hui les données viennent de lib/data (repository local).
 // Quand une API oRPC existe, son implémentation du Repository utilisera ce client typé.
 import type { client } from "../lib/api";
@@ -28,6 +28,10 @@ export const schoolKeys = {
   attendance: [KEY, "attendance"] as const,
   leaves: [KEY, "leaves"] as const,
   dashboard: [KEY, "dashboard"] as const,
+  subjects: [KEY, "subjects"] as const,
+  grades: [KEY, "grades"] as const,
+  classReport: (classId: string, term: Term) => [KEY, "classReport", classId, term] as const,
+  studentReport: (id: string) => [KEY, "studentReport", id] as const,
 };
 
 export const useStudents = () => useQuery({ queryKey: schoolKeys.students, queryFn: () => repo.listStudents(), placeholderData: keepPreviousData });
@@ -46,6 +50,12 @@ export const useAlbums = () => useQuery({ queryKey: schoolKeys.albums, queryFn: 
 export const useAttendance = () => useQuery({ queryKey: schoolKeys.attendance, queryFn: () => repo.listAttendance() });
 export const useLeaves = () => useQuery({ queryKey: schoolKeys.leaves, queryFn: () => repo.listLeaves() });
 export const useDashboard = () => useQuery({ queryKey: schoolKeys.dashboard, queryFn: () => repo.getDashboardStats() });
+export const useSubjects = () => useQuery({ queryKey: schoolKeys.subjects, queryFn: () => repo.listSubjects() });
+export const useGrades = () => useQuery({ queryKey: schoolKeys.grades, queryFn: () => repo.listGrades() });
+export const useClassReport = (classId: string, term: Term) =>
+  useQuery({ queryKey: schoolKeys.classReport(classId, term), queryFn: () => repo.getClassReport(classId, term), enabled: !!classId });
+export const useStudentReport = (id: string) =>
+  useQuery({ queryKey: schoolKeys.studentReport(id), queryFn: () => repo.getStudentReport(id), enabled: !!id });
 
 /** Écriture + invalidation de toutes les vues du module école. */
 function useWrite<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>) {
@@ -66,6 +76,10 @@ export const useSaveClass = (id?: string) =>
   useWrite((input: ClassInput) => (id ? repo.updateClass(id, input) : repo.createClass(input)));
 export const useDeleteClass = () => useWrite((id: string) => repo.deleteClass(id));
 
+export const useSaveEvent = (id?: string) =>
+  useWrite((input: EventInput) => (id ? repo.updateEvent(id, input) : repo.createEvent(input)));
+export const useDeleteEvent = () => useWrite((id: string) => repo.deleteEvent(id));
+
 export const useRecordPayment = () => useWrite((input: PaymentInput) => repo.recordPayment(input));
 export const useUpdateFee = () =>
   useWrite(({ level, patch }: { level: LevelCode; patch: { registrationFee?: number; monthlyFee?: number } }) => repo.updateFee(level, patch));
@@ -76,3 +90,10 @@ export const useMarkIncomplete = () => useWrite(({ id, missing }: { id: string; 
 export const useRejectInscription = () => useWrite(({ id, reason }: { id: string; reason: string }) => repo.rejectInscription(id, reason));
 export const useAdmitInscription = () => useWrite((id: string) => repo.admitInscription(id));
 export const useSendContact = () => useWrite((input: ContactInput) => repo.sendContactMessage(input));
+
+export const useCreateSubject = () => useWrite((input: SubjectInput) => repo.createSubject(input));
+export const useUpdateSubject = (id: string) => useWrite((input: SubjectInput) => repo.updateSubject(id, input));
+export const useDeleteSubject = () => useWrite((id: string) => repo.deleteSubject(id));
+export const useSaveGrade = () =>
+  useWrite(({ input, recordedBy }: { input: GradeInput; recordedBy: string | null }) => repo.saveGrade(input, recordedBy));
+export const useDeleteGrade = () => useWrite((id: string) => repo.deleteGrade(id));

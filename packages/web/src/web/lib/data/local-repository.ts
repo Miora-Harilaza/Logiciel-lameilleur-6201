@@ -3,8 +3,10 @@ import type {
   AttendanceRecord,
   Charge,
   ContactMessage,
+  EvaluationMode,
   FeeStructure,
   GalleryAlbum,
+  Grade,
   Inscription,
   LeaveRequest,
   LevelCode,
@@ -14,23 +16,32 @@ import type {
   SchoolData,
   SchoolEvent,
   Student,
+  Subject,
+  Term,
 } from "../types";
 import { CHARGE_MONTHS } from "../types";
 import { LEVEL_BY_CODE } from "../levels";
 import { buildSeed, monthDate, SCHOOL_YEAR, TODAY } from "./seed";
 import type {
   ChargeStatus,
+  ClassReport,
   ContactInput,
   DashboardStats,
+  EventInput,
+  GradeInput,
   InscriptionRequestInput,
   PaymentInput,
+  ReportRow,
   Repository,
   StudentAccount,
   StudentInput,
+  StudentReport,
+  SubjectInput,
+  TermResult,
 } from "./repository";
 
 const STORAGE_KEY = "lemeilleur:data";
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 // ---------- persistence ----------
 
@@ -84,6 +95,17 @@ function fail(message: string): never {
 function log(data: SchoolData, text: string, kind: ActivityItem["kind"]) {
   data.activity.unshift({ id: `a${Date.now()}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), text, kind });
   data.activity = data.activity.slice(0, 30);
+}
+
+function trimEvent(input: EventInput): Omit<SchoolEvent, "id"> {
+  return {
+    title: input.title.trim(),
+    date: input.date,
+    time: input.time.trim(),
+    category: input.category,
+    location: input.location.trim(),
+    description: input.description.trim(),
+  };
 }
 
 // ---------- derived values ----------
@@ -188,6 +210,57 @@ function studentAccount(data: SchoolData, student: Student): StudentAccount {
   return { student: structuredClone(student), charges, payments, due, paid, balance: Math.max(0, due - paid) };
 }
 
+// ---------- notes & matières ----------
+
+const OBSERVATION_LEVELS: LevelCode[] = ["JE", "PS", "MS", "GS"];
+const TERM_LIST: Term[] = [1, 2, 3];
+
+function evaluationFor(level: LevelCode): EvaluationMode {
+  return OBSERVATION_LEVELS.includes(level) ? "observation" : "note";
+}
+
+function gradeFor(data: SchoolData, studentId: string, subjectId: string, term: Term): Grade | undefined {
+  return data.grades.find((g) => g.studentId === studentId && g.subjectId === subjectId && g.term === term);
+}
+
+/** Moyenne pondérée des matières notées. Les observations n'entrent pas dans la moyenne. */
+function average(subjects: Subject[], gradeOf: (subjectId: string) => Grade | undefined): number | null {
+  let total = 0;
+  let coefficients = 0;
+  subjects.forEach((sub) => {
+    if (sub.evaluation !== "note") return;
+    const value = gradeOf(sub.id)?.value;
+    if (value === null || value === undefined) return;
+    total += value * sub.coefficient;
+    coefficients += sub.coefficient;
+  });
+  if (coefficients === 0) return null;
+  return Math.round((total / coefficients) * 100) / 100;
+}
+
+/** Rang = 1 + nombre de moyennes strictement supérieures. Sans moyenne, pas de rang. */
+function computeRanks(averages: Map<string, number | null>): Map<string, number | null> {
+  const values = [...averages.values()].filter((v): v is number => v !== null);
+  const ranks = new Map<string, number | null>();
+  averages.forEach((avg, id) => {
+    ranks.set(id, avg === null ? null : 1 + values.filter((v) => v > avg).length);
+  });
+  return ranks;
+}
+
+function teacherName(data: SchoolData, id: string | null): string | null {
+  if (!id) return null;
+  const teacher = data.teachers.find((t) => t.id === id);
+  return teacher ? `${teacher.firstName} ${teacher.lastName}` : null;
+}
+
+function validateSubjectInput(input: SubjectInput): string {
+  const name = input.name.trim();
+  if (!name) fail("Le nom de la matière est obligatoire.");
+  if (!(input.coefficient > 0)) fail("Le coefficient doit être supérieur à 0.");
+  return name;
+}
+
 // ---------- repository ----------
 
 export const localRepository: Repository = {
@@ -262,6 +335,7 @@ export const localRepository: Repository = {
         data.students = data.students.filter((s) => s.id !== id);
         data.charges = data.charges.filter((c) => c.studentId !== id);
         data.attendance = data.attendance.filter((a) => a.studentId !== id);
+        data.grades = data.grades.filter((g) => g.studentId !== id);
         log(data, `Dossier supprimé : ${student.firstName} ${student.lastName}`, "élève");
       }),
     );
@@ -480,9 +554,178 @@ export const localRepository: Repository = {
     );
   },
 
+  // Notes & matières
+  async listSubjects() {
+    return latency(load().subjects);
+  },
+  async createSubject(input) {
+    return latency(
+      write((data) => {
+        const name = validateSubjectInput(input);
+        const subject: Subject = {
+          id: `sub-${input.level}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+          name,
+          level: input.level,
+          coefficient: input.coefficient,
+          teacherId: input.teacherId,
+          evaluation: evaluationFor(input.level),
+        };
+        data.subjects.push(subject);
+        log(data, `Matière créée : ${subject.name} (${subject.level})`, "classe");
+        return subject;
+      }),
+    );
+  },
+  async updateSubject(id, input) {
+    return latency(
+      write((data) => {
+        const subject = data.subjects.find((s) => s.id === id) ?? fail("Matière introuvable.");
+        const name = validateSubjectInput(input);
+        if (input.level !== subject.level && data.grades.some((g) => g.subjectId === id)) {
+          fail("Impossible de changer le niveau : des notes sont déjà saisies pour cette matière.");
+        }
+        Object.assign(subject, {
+          name,
+          level: input.level,
+          coefficient: input.coefficient,
+          teacherId: input.teacherId,
+          evaluation: evaluationFor(input.level),
+        });
+        return subject;
+      }),
+    );
+  },
+  async deleteSubject(id) {
+    return latency(
+      write((data) => {
+        const subject = data.subjects.find((s) => s.id === id) ?? fail("Matière introuvable.");
+        data.subjects = data.subjects.filter((s) => s.id !== id);
+        data.grades = data.grades.filter((g) => g.subjectId !== id);
+        log(data, `Matière supprimée : ${subject.name} (${subject.level})`, "classe");
+      }),
+    );
+  },
+  async listGrades() {
+    return latency(load().grades);
+  },
+  async saveGrade(input: GradeInput, recordedBy: string | null) {
+    return latency(
+      write((data) => {
+        const subject = data.subjects.find((s) => s.id === input.subjectId) ?? fail("Matière introuvable.");
+        const student = data.students.find((s) => s.id === input.studentId) ?? fail("Élève introuvable.");
+        if (!TERM_LIST.includes(input.term)) fail("Trimestre invalide.");
+        if (levelOfClass(data, student.classId) !== subject.level) {
+          fail("Cette matière ne correspond pas au niveau de l'élève.");
+        }
+        let value: number | null = null;
+        if (subject.evaluation === "note") {
+          if (input.value === null || !Number.isFinite(input.value) || input.value < 0 || input.value > 20) {
+            fail("La note doit être comprise entre 0 et 20.");
+          }
+          value = input.value;
+        }
+        const existing = gradeFor(data, input.studentId, input.subjectId, input.term);
+        const grade: Grade = {
+          id: existing?.id ?? `g-${input.studentId}-${input.subjectId}-${input.term}`,
+          studentId: input.studentId,
+          subjectId: input.subjectId,
+          term: input.term,
+          value,
+          comment: input.comment.trim(),
+          teacherId: recordedBy ?? subject.teacherId,
+          recordedAt: new Date().toISOString(),
+        };
+        if (existing) Object.assign(existing, grade);
+        else data.grades.push(grade);
+        return grade;
+      }),
+    );
+  },
+  async deleteGrade(id) {
+    return latency(
+      write((data) => {
+        if (!data.grades.some((g) => g.id === id)) fail("Note introuvable.");
+        data.grades = data.grades.filter((g) => g.id !== id);
+      }),
+    );
+  },
+  async getClassReport(classId, term): Promise<ClassReport> {
+    const data = load();
+    const cls = data.classes.find((c) => c.id === classId) ?? fail("Classe introuvable.");
+    const subjects = data.subjects.filter((s) => s.level === cls.level);
+    const students = data.students
+      .filter((s) => s.classId === classId && s.status === "actif")
+      .sort((a, b) => a.lastName.localeCompare(b.lastName, "fr"));
+    const averages = new Map<string, number | null>(
+      students.map((st): [string, number | null] => [st.id, average(subjects, (sid) => gradeFor(data, st.id, sid, term))]),
+    );
+    const ranks = computeRanks(averages);
+    const rows: ReportRow[] = students.map((st) => ({
+      student: st,
+      grades: Object.fromEntries(subjects.map((sub) => [sub.id, gradeFor(data, st.id, sub.id, term)])),
+      average: averages.get(st.id) ?? null,
+      rank: ranks.get(st.id) ?? null,
+    }));
+    return latency({ classId, className: cls.name, term, subjects, rows, evaluation: evaluationFor(cls.level) });
+  },
+  async getStudentReport(studentId): Promise<StudentReport | null> {
+    const data = load();
+    const student = data.students.find((s) => s.id === studentId);
+    if (!student) return latency(null);
+    const cls = data.classes.find((c) => c.id === student.classId);
+    const subjects = cls ? data.subjects.filter((s) => s.level === cls.level) : [];
+    const classmates = cls ? data.students.filter((s) => s.classId === cls.id && s.status === "actif") : [];
+    const terms: TermResult[] = TERM_LIST.map((term) => {
+      const averages = new Map<string, number | null>(
+        classmates.map((st): [string, number | null] => [st.id, average(subjects, (sid) => gradeFor(data, st.id, sid, term))]),
+      );
+      const ranks = computeRanks(averages);
+      return {
+        term,
+        subjects: subjects.map((sub) => {
+          const grade = gradeFor(data, studentId, sub.id, term) ?? null;
+          return { subject: sub, grade, teacherName: teacherName(data, grade?.teacherId ?? sub.teacherId) };
+        }),
+        average: average(subjects, (sid) => gradeFor(data, studentId, sid, term)),
+        rank: ranks.get(studentId) ?? null,
+        classSize: classmates.length,
+      };
+    });
+    return latency({ student, className: cls?.name ?? "—", terms });
+  },
+
   // Contenu public
   async listEvents(): Promise<SchoolEvent[]> {
     return latency(load().events);
+  },
+  async createEvent(input) {
+    return latency(
+      write((data) => {
+        const ev: SchoolEvent = { id: `ev${Date.now().toString(36)}`, ...trimEvent(input) };
+        data.events.push(ev);
+        log(data, `Événement ajouté : ${ev.title}`, "annonce");
+        return ev;
+      }),
+    );
+  },
+  async updateEvent(id, input) {
+    return latency(
+      write((data) => {
+        const ev = data.events.find((e) => e.id === id) ?? fail("Événement introuvable.");
+        Object.assign(ev, trimEvent(input));
+        log(data, `Événement modifié : ${ev.title}`, "annonce");
+        return ev;
+      }),
+    );
+  },
+  async deleteEvent(id) {
+    return latency(
+      write((data) => {
+        const ev = data.events.find((e) => e.id === id) ?? fail("Événement introuvable.");
+        data.events = data.events.filter((e) => e.id !== id);
+        log(data, `Événement supprimé : ${ev.title}`, "annonce");
+      }),
+    );
   },
   async listNews(): Promise<NewsItem[]> {
     return latency(load().news);
