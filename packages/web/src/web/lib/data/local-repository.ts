@@ -1,0 +1,565 @@
+import type {
+  ActivityItem,
+  AttendanceRecord,
+  Charge,
+  ContactMessage,
+  FeeStructure,
+  GalleryAlbum,
+  Inscription,
+  LeaveRequest,
+  LevelCode,
+  NewsItem,
+  Payment,
+  SchoolClass,
+  SchoolData,
+  SchoolEvent,
+  Student,
+} from "../types";
+import { CHARGE_MONTHS } from "../types";
+import { LEVEL_BY_CODE } from "../levels";
+import { buildSeed, monthDate, SCHOOL_YEAR, TODAY } from "./seed";
+import type {
+  ChargeStatus,
+  ContactInput,
+  DashboardStats,
+  InscriptionRequestInput,
+  PaymentInput,
+  Repository,
+  StudentAccount,
+  StudentInput,
+} from "./repository";
+
+const STORAGE_KEY = "lemeilleur:data";
+const SCHEMA_VERSION = 1;
+
+// ---------- persistence ----------
+
+let cache: SchoolData | null = null;
+
+function load(): SchoolData {
+  if (cache) return cache;
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as SchoolData;
+      if (parsed.version === SCHEMA_VERSION) {
+        cache = parsed;
+        return cache;
+      }
+    }
+  } catch {
+    // données corrompues : on repart du jeu de démonstration
+  }
+  cache = buildSeed();
+  persist();
+  return cache;
+}
+
+function persist() {
+  if (!cache || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+  } catch {
+    // quota dépassé : on garde les données en mémoire
+  }
+}
+
+/** Exécute une modification sur les données puis persiste. */
+function write<T>(fn: (data: SchoolData) => T): T {
+  const data = load();
+  const result = fn(data);
+  persist();
+  return result;
+}
+
+function latency<T>(value: T): Promise<T> {
+  const ms = 120 + Math.random() * 180;
+  return new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), ms));
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function log(data: SchoolData, text: string, kind: ActivityItem["kind"]) {
+  data.activity.unshift({ id: `a${Date.now()}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), text, kind });
+  data.activity = data.activity.slice(0, 30);
+}
+
+// ---------- derived values ----------
+
+function feeFor(data: SchoolData, level: LevelCode): FeeStructure {
+  return data.fees.find((f) => f.level === level) ?? { level, registrationFee: 0, monthlyFee: 0 };
+}
+
+function levelOfClass(data: SchoolData, classId: string | null): LevelCode | null {
+  if (!classId) return null;
+  return data.classes.find((c) => c.id === classId)?.level ?? null;
+}
+
+function factorFor(student: Pick<Student, "exempt" | "reductionPercent">) {
+  return student.exempt ? 0 : 1 - student.reductionPercent / 100;
+}
+
+function chargeStatus(charge: Charge, payments: Payment[]): ChargeStatus {
+  const paid = payments.filter((p) => p.chargeId === charge.id).reduce((s, p) => s + p.amount, 0);
+  const remaining = Math.max(0, charge.amountDue - paid);
+  let status: ChargeStatus["status"];
+  if (charge.amountDue === 0) status = "exonéré";
+  else if (remaining === 0) status = "payé";
+  else if (paid > 0) status = "partiel";
+  else status = "impayé";
+  return { ...charge, paid, remaining, status };
+}
+
+/** Recalcule les montants dus d'un élève après changement de classe, de réduction ou d'exonération. */
+function recomputeCharges(data: SchoolData, student: Student) {
+  const level = levelOfClass(data, student.classId);
+  if (!level) return;
+  const fee = feeFor(data, level);
+  const factor = factorFor(student);
+  data.charges.forEach((c) => {
+    if (c.studentId !== student.id) return;
+    const base = c.kind === "inscription" ? fee.registrationFee : fee.monthlyFee;
+    c.amountDue = Math.round(base * factor);
+  });
+}
+
+function createChargesFor(data: SchoolData, student: Student, registrationDate: string) {
+  const level = levelOfClass(data, student.classId) ?? "JE";
+  const fee = feeFor(data, level);
+  const factor = factorFor(student);
+  data.charges.push({
+    id: `ch-${student.id}-ins`,
+    studentId: student.id,
+    schoolYear: data.schoolYear,
+    kind: "inscription",
+    label: "Frais d'inscription",
+    dueDate: registrationDate,
+    amountDue: Math.round(fee.registrationFee * factor),
+  });
+  CHARGE_MONTHS.forEach((month, idx) => {
+    data.charges.push({
+      id: `ch-${student.id}-m${idx}`,
+      studentId: student.id,
+      schoolYear: data.schoolYear,
+      kind: "mensualité",
+      label: `Mensualité ${month}`,
+      dueDate: monthDate(idx),
+      amountDue: Math.round(fee.monthlyFee * factor),
+    });
+  });
+}
+
+function nextMatricule(data: SchoolData): string {
+  const n = data.matriculeSeq++;
+  return `LM-2026-${String(n).padStart(4, "0")}`;
+}
+
+function buildStudent(data: SchoolData, input: StudentInput): Student {
+  const id = `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id,
+    matricule: nextMatricule(data),
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    gender: input.gender,
+    birthDate: input.birthDate,
+    classId: input.classId,
+    status: "actif",
+    address: input.address.trim(),
+    medicalNotes: input.medicalNotes.trim(),
+    photoColor: input.photoColor,
+    enrolledAt: TODAY,
+    schoolYear: data.schoolYear,
+    reductionPercent: input.reductionPercent,
+    exempt: input.exempt,
+    parents: input.parents.map((p, i) => ({ ...p, id: `p${id}${i}` })),
+    emergencyContacts: input.emergencyContacts,
+    documents: [],
+  };
+}
+
+function studentAccount(data: SchoolData, student: Student): StudentAccount {
+  const charges = data.charges.filter((c) => c.studentId === student.id).map((c) => chargeStatus(c, data.payments));
+  const payments = data.payments.filter((p) => p.studentId === student.id);
+  const due = charges.reduce((s, c) => s + c.amountDue, 0);
+  const paid = payments.reduce((s, p) => s + p.amount, 0);
+  return { student: structuredClone(student), charges, payments, due, paid, balance: Math.max(0, due - paid) };
+}
+
+// ---------- repository ----------
+
+export const localRepository: Repository = {
+  // Élèves
+  async listStudents() {
+    return latency(load().students);
+  },
+  async getStudent(id) {
+    return latency(load().students.find((s) => s.id === id) ?? null);
+  },
+  async createStudent(input) {
+    return latency(
+      write((data) => {
+        const student = buildStudent(data, input);
+        data.students.push(student);
+        createChargesFor(data, student, TODAY);
+        log(data, `Nouvel élève inscrit : ${student.firstName} ${student.lastName}`, "élève");
+        return student;
+      }),
+    );
+  },
+  async updateStudent(id, input) {
+    return latency(
+      write((data) => {
+        const student = data.students.find((s) => s.id === id) ?? fail("Élève introuvable.");
+        Object.assign(student, {
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          gender: input.gender,
+          birthDate: input.birthDate,
+          classId: input.classId,
+          address: input.address.trim(),
+          medicalNotes: input.medicalNotes.trim(),
+          reductionPercent: input.reductionPercent,
+          exempt: input.exempt,
+          photoColor: input.photoColor,
+          emergencyContacts: input.emergencyContacts,
+          parents: input.parents.map((p, i) => ({ ...p, id: student.parents[i]?.id ?? `p${id}${i}` })),
+        });
+        recomputeCharges(data, student);
+        log(data, `Dossier mis à jour : ${student.firstName} ${student.lastName}`, "élève");
+        return student;
+      }),
+    );
+  },
+  async archiveStudent(id) {
+    return latency(
+      write((data) => {
+        const student = data.students.find((s) => s.id === id) ?? fail("Élève introuvable.");
+        student.status = "archivé";
+        student.archivedAt = TODAY;
+        log(data, `Élève archivé : ${student.firstName} ${student.lastName}`, "élève");
+      }),
+    );
+  },
+  async restoreStudent(id) {
+    return latency(
+      write((data) => {
+        const student = data.students.find((s) => s.id === id) ?? fail("Élève introuvable.");
+        student.status = "actif";
+        delete student.archivedAt;
+      }),
+    );
+  },
+  async deleteStudent(id) {
+    return latency(
+      write((data) => {
+        if (data.payments.some((p) => p.studentId === id)) {
+          fail("Suppression impossible : cet élève a des paiements enregistrés. Archivez-le plutôt.");
+        }
+        const student = data.students.find((s) => s.id === id) ?? fail("Élève introuvable.");
+        data.students = data.students.filter((s) => s.id !== id);
+        data.charges = data.charges.filter((c) => c.studentId !== id);
+        data.attendance = data.attendance.filter((a) => a.studentId !== id);
+        log(data, `Dossier supprimé : ${student.firstName} ${student.lastName}`, "élève");
+      }),
+    );
+  },
+  async getStudentAccount(studentId) {
+    const data = load();
+    const student = data.students.find((s) => s.id === studentId) ?? fail("Élève introuvable.");
+    return latency(studentAccount(data, student));
+  },
+
+  // Classes
+  async listClasses() {
+    return latency(load().classes);
+  },
+  async getClass(id) {
+    return latency(load().classes.find((c) => c.id === id) ?? null);
+  },
+  async createClass(input) {
+    return latency(
+      write((data) => {
+        const cls: SchoolClass = {
+          id: `c${Date.now().toString(36)}`,
+          name: input.name.trim(),
+          level: input.level,
+          teacherId: input.teacherId,
+          capacity: input.capacity,
+          room: input.room.trim(),
+          schoolYear: data.schoolYear,
+        };
+        data.classes.push(cls);
+        log(data, `Classe créée : ${cls.name}`, "classe");
+        return cls;
+      }),
+    );
+  },
+  async updateClass(id, input) {
+    return latency(
+      write((data) => {
+        const cls = data.classes.find((c) => c.id === id) ?? fail("Classe introuvable.");
+        const inClass = data.students.filter((s) => s.classId === id && s.status === "actif").length;
+        if (input.capacity < inClass) fail(`La capacité ne peut pas être inférieure aux ${inClass} élèves déjà inscrits.`);
+        Object.assign(cls, { name: input.name.trim(), level: input.level, teacherId: input.teacherId, capacity: input.capacity, room: input.room.trim() });
+        data.students.filter((s) => s.classId === id).forEach((s) => recomputeCharges(data, s));
+        log(data, `Classe modifiée : ${cls.name}`, "classe");
+        return cls;
+      }),
+    );
+  },
+  async deleteClass(id) {
+    return latency(
+      write((data) => {
+        if (data.students.some((s) => s.classId === id && s.status === "actif")) {
+          fail("Impossible de supprimer une classe qui contient des élèves actifs.");
+        }
+        const cls = data.classes.find((c) => c.id === id) ?? fail("Classe introuvable.");
+        data.classes = data.classes.filter((c) => c.id !== id);
+        log(data, `Classe supprimée : ${cls.name}`, "classe");
+      }),
+    );
+  },
+
+  // Enseignants
+  async listTeachers() {
+    return latency(load().teachers);
+  },
+
+  // Écolage
+  async listFees() {
+    return latency(load().fees);
+  },
+  async updateFee(level, patch) {
+    return latency(
+      write((data) => {
+        const fee = data.fees.find((f) => f.level === level) ?? fail("Niveau inconnu.");
+        Object.assign(fee, patch);
+        // Les élèves de ce niveau non encore payés reçoivent le nouveau montant.
+        data.students.forEach((s) => {
+          if (levelOfClass(data, s.classId) === level) recomputeCharges(data, s);
+        });
+        log(data, `Grille tarifaire mise à jour : ${LEVEL_BY_CODE[level].label}`, "paiement");
+        return fee;
+      }),
+    );
+  },
+  async listCharges() {
+    const data = load();
+    return latency(data.charges.map((c) => chargeStatus(c, data.payments)));
+  },
+  async listPayments() {
+    return latency(load().payments);
+  },
+  async getPayment(id) {
+    return latency(load().payments.find((p) => p.id === id) ?? null);
+  },
+  async recordPayment(input: PaymentInput) {
+    return latency(
+      write((data) => {
+        const charge = data.charges.find((c) => c.id === input.chargeId) ?? fail("Échéance introuvable.");
+        if (charge.studentId !== input.studentId) fail("Cette échéance n'appartient pas à cet élève.");
+        const status = chargeStatus(charge, data.payments);
+        if (input.amount <= 0) fail("Le montant doit être supérieur à 0.");
+        if (input.amount > status.remaining) fail(`Le montant dépasse le solde restant (${status.remaining} Ar).`);
+        data.receiptSeq++;
+        const payment: Payment = {
+          id: `pay${data.receiptSeq}`,
+          receiptNumber: `REC-2026-${String(data.receiptSeq).padStart(4, "0")}`,
+          studentId: input.studentId,
+          chargeId: input.chargeId,
+          amount: Math.round(input.amount),
+          method: input.method,
+          paidAt: input.paidAt,
+          cashier: "Tahiry Ramilison",
+        };
+        data.payments.push(payment);
+        const student = data.students.find((s) => s.id === input.studentId);
+        log(data, `Paiement de ${Math.round(input.amount)} Ar reçu pour ${student?.firstName ?? ""} ${student?.lastName ?? ""}`, "paiement");
+        return payment;
+      }),
+    );
+  },
+
+  // Inscriptions
+  async listInscriptions() {
+    return latency(load().inscriptions);
+  },
+  async createInscription(input: InscriptionRequestInput) {
+    return latency(
+      write((data) => {
+        data.inscriptionSeq++;
+        const item: Inscription = {
+          id: `i${Date.now().toString(36)}`,
+          reference: `INS-2026-${String(data.inscriptionSeq).padStart(3, "0")}`,
+          childFirstName: input.childFirstName.trim(),
+          childLastName: input.childLastName.trim(),
+          birthDate: input.birthDate,
+          requestedLevel: input.requestedLevel,
+          parentName: input.parentName.trim(),
+          parentPhone: input.parentPhone.trim(),
+          parentEmail: input.parentEmail.trim(),
+          message: input.message.trim(),
+          status: "en_attente",
+          missingDocuments: [],
+          assignedClassId: null,
+          rejectionReason: "",
+          studentId: null,
+          submittedAt: new Date().toISOString(),
+        };
+        data.inscriptions.unshift(item);
+        log(data, `Nouvelle demande d'inscription : ${item.childFirstName} ${item.childLastName} (${item.requestedLevel})`, "inscription");
+        return item;
+      }),
+    );
+  },
+  async validateInscription(id, classId) {
+    return latency(
+      write((data) => {
+        const item = data.inscriptions.find((i) => i.id === id) ?? fail("Demande introuvable.");
+        if (!["en_attente", "incomplet"].includes(item.status)) fail("Seule une demande en attente peut être validée.");
+        if (item.missingDocuments.length > 0) fail("Des documents manquent encore à ce dossier.");
+        item.status = "validée";
+        item.assignedClassId = classId;
+        item.rejectionReason = "";
+        log(data, `Inscription validée : ${item.childFirstName} ${item.childLastName}`, "inscription");
+        return item;
+      }),
+    );
+  },
+  async markInscriptionIncomplete(id, missing) {
+    return latency(
+      write((data) => {
+        const item = data.inscriptions.find((i) => i.id === id) ?? fail("Demande introuvable.");
+        item.status = "incomplet";
+        item.missingDocuments = missing;
+        return item;
+      }),
+    );
+  },
+  async rejectInscription(id, reason) {
+    return latency(
+      write((data) => {
+        const item = data.inscriptions.find((i) => i.id === id) ?? fail("Demande introuvable.");
+        item.status = "rejetée";
+        item.rejectionReason = reason;
+        log(data, `Inscription rejetée : ${item.childFirstName} ${item.childLastName}`, "inscription");
+        return item;
+      }),
+    );
+  },
+  async admitInscription(id) {
+    return latency(
+      write((data) => {
+        const item = data.inscriptions.find((i) => i.id === id) ?? fail("Demande introuvable.");
+        if (item.status !== "validée") fail("La demande doit être validée avant d'être transformée en dossier élève.");
+        const classId = item.assignedClassId ?? data.classes.find((c) => c.level === item.requestedLevel)?.id ?? null;
+        const student = buildStudent(data, {
+          firstName: item.childFirstName,
+          lastName: item.childLastName,
+          gender: "M",
+          birthDate: item.birthDate,
+          classId,
+          address: "",
+          medicalNotes: "",
+          reductionPercent: 0,
+          exempt: false,
+          photoColor: "#2563EB",
+          parents: [{ name: item.parentName, relation: "Tuteur", phone: item.parentPhone, email: item.parentEmail, profession: "" }],
+          emergencyContacts: [],
+        });
+        data.students.push(student);
+        createChargesFor(data, student, TODAY);
+        item.status = "admise";
+        item.studentId = student.id;
+        log(data, `Dossier élève créé : ${student.firstName} ${student.lastName} (${student.matricule})`, "élève");
+        return student;
+      }),
+    );
+  },
+
+  // Contenu public
+  async listEvents(): Promise<SchoolEvent[]> {
+    return latency(load().events);
+  },
+  async listNews(): Promise<NewsItem[]> {
+    return latency(load().news);
+  },
+  async listAlbums(): Promise<GalleryAlbum[]> {
+    return latency(load().albums);
+  },
+
+  // Contact
+  async sendContactMessage(input: ContactInput) {
+    return latency(
+      write((data) => {
+        const message: ContactMessage = {
+          id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+          name: input.name.trim(),
+          email: input.email.trim(),
+          phone: input.phone.trim(),
+          subject: input.subject.trim(),
+          message: input.message.trim(),
+          sentAt: new Date().toISOString(),
+        };
+        data.messages = [message, ...(data.messages ?? [])];
+        return message;
+      }),
+    );
+  },
+
+  // Vue d'ensemble
+  async listAttendance(): Promise<AttendanceRecord[]> {
+    return latency(load().attendance);
+  },
+  async listLeaves(): Promise<LeaveRequest[]> {
+    return latency(load().leaves);
+  },
+  async getDashboardStats(): Promise<DashboardStats> {
+    const data = load();
+    const active = data.students.filter((s) => s.status === "actif");
+    const statuses = data.charges.map((c) => chargeStatus(c, data.payments));
+    const overdue = statuses.filter((c) => c.dueDate <= TODAY && c.remaining > 0);
+    const unpaidStudentIds = new Set(overdue.map((c) => c.studentId));
+    const today = data.attendance.filter((a) => a.date === TODAY);
+    const monthly = CHARGE_MONTHS.map((month, idx) => {
+      const monthStart = monthDate(idx).slice(0, 7);
+      const amount = data.payments
+        .filter((p) => p.paidAt.startsWith(monthStart))
+        .reduce((s, p) => s + p.amount, 0);
+      return { month: month.slice(0, 3), amount };
+    });
+    const enrollmentByLevel = data.classes.map((c) => ({
+      level: c.level,
+      label: c.name,
+      count: active.filter((s) => s.classId === c.id).length,
+      capacity: c.capacity,
+    }));
+    return latency({
+      totalStudents: active.length,
+      totalTeachers: data.teachers.filter((t) => t.type === "enseignant").length,
+      totalStaff: data.teachers.filter((t) => t.type === "administratif").length,
+      totalClasses: data.classes.length,
+      presentToday: today.filter((a) => a.status === "present").length,
+      absentToday: today.filter((a) => a.status === "absent").length,
+      lateToday: today.filter((a) => a.status === "retard").length,
+      revenueYear: data.payments.reduce((s, p) => s + p.amount, 0),
+      unpaidAmount: overdue.reduce((s, c) => s + c.remaining, 0),
+      unpaidStudents: unpaidStudentIds.size,
+      pendingInscriptions: data.inscriptions.filter((i) => i.status === "en_attente" || i.status === "incomplet").length,
+      pendingLeaves: data.leaves.filter((l) => l.status === "en_attente").length,
+      monthlyRevenue: monthly,
+      enrollmentByLevel,
+      activity: data.activity.slice(0, 8),
+    });
+  },
+};
+
+export function resetDemoData() {
+  cache = buildSeed();
+  persist();
+}
+
+export { SCHOOL_YEAR };

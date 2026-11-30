@@ -1,0 +1,9 @@
+import type { Repository } from "./repository";
+import { localRepository } from "./local-repository";
+
+// Point d'entrée unique des données. Pour brancher une API réelle, remplacer l'implémentation ici.
+export const repo: Repository = localRepository;
+
+export type * from "./repository";
+export { resetDemoData } from "./local-repository";
+export { DEMO_ACCOUNTS, SCHOOL_YEAR, TODAY } from "./seed";
