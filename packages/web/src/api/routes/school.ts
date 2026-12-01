@@ -52,7 +52,7 @@ export const school = {
       return { updatedAt };
     }),
 
-  // État de la connexion Turso et des sauvegardes (sans exposer l'identifiant ni le jeton).
+  // État de la connexion PostgreSQL et des sauvegardes (sans exposer l'identifiant ni le jeton).
   status: base.handler(async () => {
     const url = process.env.DATABASE_URL ?? "";
     let connected = true;

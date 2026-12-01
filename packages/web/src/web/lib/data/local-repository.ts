@@ -52,13 +52,13 @@ import type {
 const SCHEMA_VERSION = 2;
 
 // ---------- persistence ----------
-// Les données vivent en mémoire pendant la session ; elles sont chargées depuis Turso
+// Les données vivent en mémoire pendant la session ; elles sont chargées depuis Neon
 // au démarrage (hydrate) et renvoyées en entier à chaque modification (queueSave).
 
 let cache: SchoolData | null = null;
 let hydrating: Promise<void> | null = null;
 
-/** Charge l'état depuis le serveur (Turso). Crée le jeu de démonstration si la base est vide. */
+/** Charge l'état depuis le serveur (Neon). Crée le jeu de démonstration si la base est vide. */
 export function hydrate(force = false): Promise<void> {
   if (cache && !force) return Promise.resolve();
   if (!hydrating) {

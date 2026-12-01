@@ -1,6 +1,6 @@
 import { client } from "../api";
 
-// Synchronisation avec Turso : chaque modification envoie l'état complet au serveur.
+// Synchronisation avec Neon : chaque modification envoie l'état complet au serveur.
 // Une seule requête part à la fois ; si une modification arrive pendant l'envoi,
 // seule la plus récente est envoyée ensuite. En cas d'échec, nouvel essai toutes les 3 s.
 

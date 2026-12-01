@@ -103,7 +103,7 @@ function BackupsView() {
     <>
       <PageHeader
         title="Base de données et sauvegardes"
-        description="Les données de l'école sont stockées sur Turso. Une sauvegarde est une copie complète, téléchargeable en JSON."
+        description="Les données de l'école sont stockées sur Neon PostgreSQL. Une sauvegarde est une copie complète, téléchargeable en JSON."
         actions={
           <button type="button" className="btn-primary" disabled={create.isPending} onClick={handleCreate}>
             <HardDriveDownload className="size-4" /> {create.isPending ? "Sauvegarde…" : "Sauvegarder maintenant"}
@@ -115,7 +115,7 @@ function BackupsView() {
         <Card>
           <div className="flex items-center gap-2 text-brand-900">
             <Database className="size-5" />
-            <p className="font-semibold">Connexion Turso</p>
+            <p className="font-semibold">Connexion Neon PostgreSQL</p>
           </div>
           <p className="mt-3">
             {status.isLoading ? (

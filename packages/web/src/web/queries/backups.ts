@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { client, orpc } from "../lib/api";
 import { getSyncStatus, subscribeSync } from "../lib/data";
 
-// Sauvegardes et état de la connexion Turso (page admin « Sauvegarde »).
+// Sauvegardes et état de la connexion Neon (page admin « Sauvegarde »).
 
 export const useBackupStatus = () => useQuery(orpc.school.status.queryOptions());
 export const useBackups = () => useQuery(orpc.backups.list.queryOptions());

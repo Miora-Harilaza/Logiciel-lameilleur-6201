@@ -16,7 +16,7 @@
     "db:push": "bun --env-file=../../.env drizzle-kit push"
   },
   "dependencies": {
-    "@libsql/client": "^0.17.2",
+    "@neondatabase/serverless": "^1.0.2",
     "@orpc/client": "^1.14.7",
     "@orpc/server": "^1.14.7",
     "@orpc/tanstack-query": "^1.14.7",

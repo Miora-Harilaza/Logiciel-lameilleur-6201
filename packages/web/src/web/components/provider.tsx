@@ -12,7 +12,7 @@ interface ProviderProps {
   children: React.ReactNode;
 }
 
-// Attend le chargement des données depuis Turso avant d'afficher l'application.
+// Attend le chargement des données depuis Neon avant d'afficher l'application.
 function DataGate({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
