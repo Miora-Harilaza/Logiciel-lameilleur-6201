@@ -15,6 +15,7 @@ export type Permission =
   | "grades.write"
   | "subjects.write"
   | "events.write"
+  | "backup.manage"
   | "parent.read";
 
 const ALL_ADMIN: Permission[] = [
@@ -32,6 +33,7 @@ const ALL_ADMIN: Permission[] = [
   "grades.write",
   "subjects.write",
   "events.write",
+  "backup.manage",
 ];
 
 export const ROLE_LABELS: Record<RoleId, string> = {

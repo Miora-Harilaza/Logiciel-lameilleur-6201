@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Printer } from "lucide-react";
 import { Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { useStudentReport } from "@/queries/school";
 import { formatNumber } from "@/lib/format";
 import { TERMS, TERM_LABELS, type Term } from "@/lib/types";
 import type { TermResult } from "@/lib/data";
+import { printReportCard } from "@/lib/report-card";
 
 /** Bulletin de l'élève : une matière par ligne, pour le trimestre choisi. Lecture seule. */
 export function StudentGrades({ studentId }: { studentId: string }) {
@@ -31,6 +32,7 @@ export function StudentGrades({ studentId }: { studentId: string }) {
           <h2 className="font-bold text-brand-900">{isObservation ? "Observations et évaluations" : "Notes et moyenne"}</h2>
           <p className="text-xs text-mist-500">Classe {report.data.className}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" className="flex gap-1 rounded-xl bg-mist-100 p-1">
           {TERMS.map((t) => (
             <button
@@ -44,6 +46,18 @@ export function StudentGrades({ studentId }: { studentId: string }) {
               T{t}
             </button>
           ))}
+        </div>
+        {TERMS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className="btn-secondary"
+            onClick={() => printReportCard(report.data!, t)}
+            aria-label={`Générer le bulletin du ${TERM_LABELS[t]}`}
+          >
+            <Printer className="size-4" /> Bulletin T{t}
+          </button>
+        ))}
         </div>
       </div>
 

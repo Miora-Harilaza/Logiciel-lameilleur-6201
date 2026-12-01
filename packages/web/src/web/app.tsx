@@ -19,6 +19,7 @@ import AdminEventsPage from "./pages/admin/events";
 import AdminEcolagePage from "./pages/admin/ecolage";
 import AdminInscriptionsPage from "./pages/admin/inscriptions";
 import AdminGradesPage from "./pages/admin/grades";
+import AdminBackupsPage from "./pages/admin/backups";
 import ParentDashboardPage from "./pages/parent/dashboard";
 import { NotFoundPage } from "./pages/not-found";
 
@@ -46,6 +47,7 @@ function App() {
         <Route path="/admin/ecolage" component={AdminEcolagePage} />
         <Route path="/admin/inscriptions" component={AdminInscriptionsPage} />
         <Route path="/admin/notes" component={AdminGradesPage} />
+        <Route path="/admin/sauvegarde" component={AdminBackupsPage} />
 
         <Route path="/espace-parent" component={ParentDashboardPage} />
 

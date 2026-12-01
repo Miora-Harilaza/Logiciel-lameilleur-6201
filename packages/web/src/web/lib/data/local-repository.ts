@@ -20,6 +20,8 @@ import type {
   Term,
 } from "../types";
 import { CHARGE_MONTHS } from "../types";
+import { client } from "../api";
+import { queueSave } from "./sync";
 import { LEVEL_BY_CODE } from "../levels";
 import { buildSeed, monthDate, SCHOOL_YEAR, TODAY } from "./seed";
 import type {
@@ -40,39 +42,49 @@ import type {
   TermResult,
 } from "./repository";
 
-const STORAGE_KEY = "lemeilleur:data";
 const SCHEMA_VERSION = 2;
 
 // ---------- persistence ----------
+// Les données vivent en mémoire pendant la session ; elles sont chargées depuis Turso
+// au démarrage (hydrate) et renvoyées en entier à chaque modification (queueSave).
 
 let cache: SchoolData | null = null;
+let hydrating: Promise<void> | null = null;
+
+/** Charge l'état depuis le serveur (Turso). Crée le jeu de démonstration si la base est vide. */
+export function hydrate(force = false): Promise<void> {
+  if (cache && !force) return Promise.resolve();
+  if (!hydrating) {
+    hydrating = (async () => {
+      const { data } = await client.school.getState();
+      if (data) {
+        try {
+          const parsed = JSON.parse(data) as SchoolData;
+          if (parsed.version === SCHEMA_VERSION) {
+            cache = parsed;
+            return;
+          }
+        } catch {
+          // données corrompues : on repart du jeu de démonstration
+        }
+      }
+      cache = buildSeed();
+      persist();
+    })().finally(() => {
+      hydrating = null;
+    });
+  }
+  return hydrating;
+}
 
 function load(): SchoolData {
-  if (cache) return cache;
-  try {
-    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-    if (raw) {
-      const parsed = JSON.parse(raw) as SchoolData;
-      if (parsed.version === SCHEMA_VERSION) {
-        cache = parsed;
-        return cache;
-      }
-    }
-  } catch {
-    // données corrompues : on repart du jeu de démonstration
-  }
-  cache = buildSeed();
-  persist();
+  if (!cache) throw new Error("Les données ne sont pas encore chargées.");
   return cache;
 }
 
 function persist() {
-  if (!cache || typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
-  } catch {
-    // quota dépassé : on garde les données en mémoire
-  }
+  if (!cache) return;
+  queueSave(JSON.stringify(cache));
 }
 
 /** Exécute une modification sur les données puis persiste. */
