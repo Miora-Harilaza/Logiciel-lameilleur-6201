@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { desc, eq, sql } from "drizzle-orm";
-import { base } from "../__core/app";
-import { db } from "../database";
-import * as schema from "../database/schema";
+import { base } from "../__core/app.js";
+import { db } from "../database/index.js";
+import * as schema from "../database/schema.js";
 
 const STATE_ID = "main";
 

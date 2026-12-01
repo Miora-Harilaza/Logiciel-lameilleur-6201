@@ -1,4 +1,4 @@
-import app from "../src/api";
+import app from "../src/api/index.js";
 
 type VercelRequestLike = {
   method?: string;
