@@ -7,13 +7,13 @@
   },
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "dev": "vite",
+    "dev": "bunx --bun vite",
     "start": "bun src/__server.ts",
     "typecheck": "tsc --noEmit",
     "preview": "bun run build && vite preview",
     "db:generate": "bun --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env drizzle-kit migrate",
-    "db:push": "bun --env-file=../../.env drizzle-kit push"
+    "db:push": "bun --env-file=../../.env db-push.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
