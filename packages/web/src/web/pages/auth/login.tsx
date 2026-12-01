@@ -83,7 +83,7 @@ export default function LoginPage() {
     <div className="relative min-h-screen overflow-hidden bg-brand-900">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(250,204,21,0.18),transparent_40%),radial-gradient(circle_at_80%_80%,rgba(56,189,248,0.22),transparent_45%)]" />
       <div className="relative mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-4 py-12 sm:px-6">
-        <Link href="/" className="mb-8 inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-200 hover:text-white">
+        <Link href="/a-propos" className="mb-8 inline-flex w-fit items-center gap-2 text-sm font-semibold text-brand-200 hover:text-white">
           <ArrowLeft className="size-4" /> Retour au site public
         </Link>
         <div className="mb-10 flex items-center gap-4">

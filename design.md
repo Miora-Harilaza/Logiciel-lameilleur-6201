@@ -91,8 +91,8 @@ Les permissions sont des chaînes (`students.write`, `fees.write`…) définies 
 
 - UI : React 19 + TypeScript, Tailwind 4, Lucide, Framer Motion, Recharts, react-hook-form + zod.
 - Routing : wouter. Guards par permission dans `AdminLayout`.
-- Données : interface `Repository` (`lib/data/repository.ts`). Implémentation démo `lib/data/local-repository.ts`
-  (localStorage, latence simulée). Pour brancher une API ou une base, remplacer uniquement cette implémentation.
+- Données : interface `Repository` (`lib/data/repository.ts`). Les données sont chargées depuis Turso au démarrage,
+  gardées en mémoire pendant la session, puis sauvegardées dans `school_state` à chaque modification.
 - Requêtes : TanStack Query, un fichier par domaine dans `queries/`.
-- Session : `lib/auth.tsx` (compte démo choisi, stocké localement).
+- Session : `lib/auth.tsx` (compte choisi conservé uniquement en mémoire jusqu'au rechargement ou à la déconnexion).
 - Notifications : `components/ui/toast.tsx` (succès / erreur).

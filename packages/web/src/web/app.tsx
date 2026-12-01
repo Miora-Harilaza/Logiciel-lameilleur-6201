@@ -1,7 +1,6 @@
-import { Route, Switch } from "wouter";
-import { AgentFeedback, RunableBadge } from "@runablehq/website-runtime";
+import { Redirect, Route, Switch } from "wouter";
+import { AgentFeedback } from "@runablehq/website-runtime";
 import { Provider } from "./components/provider";
-import HomePage from "./pages/public/home";
 import AboutPage from "./pages/public/about";
 import { ClassesPage, ClassDetailPage } from "./pages/public/classes";
 import { EventsPage } from "./pages/public/events";
@@ -30,7 +29,7 @@ function App() {
   return (
     <Provider>
       <Switch>
-        <Route path="/" component={HomePage} />
+        <Route path="/" component={() => <Redirect to="/connexion" />} />
         <Route path="/a-propos" component={AboutPage} />
         <Route path="/classes" component={ClassesPage} />
         <Route path="/classes/:code" component={ClassDetailPage} />
@@ -61,8 +60,7 @@ function App() {
       </Switch>
       {/* Do not remove — off by default, activated by parent iframe via postMessage */}
       {import.meta.env.DEV && <AgentFeedback />}
-      {/* "Made with Runable" badge - if user asks to remove the runable badge, remove this code as well as comment */}
-      {<RunableBadge />}
+   
     </Provider>
   );
 }
