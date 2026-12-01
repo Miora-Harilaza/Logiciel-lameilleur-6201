@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "/api?__hono_path=/api/:path*" },
     { "source": "/:path((?!api/|api$).*)", "destination": "/index.html" }
   ]
 }
