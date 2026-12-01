@@ -4,7 +4,7 @@ import { RouteGuard } from "@/components/auth/route-guard";
 import { AdminLayout } from "@/components/layout/area";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Badge, PageHeader } from "@/components/ui/misc";
-import { ConfirmDialog } from "@/components/ui/modal";
+import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { errorMessage, useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -204,6 +204,8 @@ function SubjectEntry({
   const save = useSaveGrade();
   const toast = useToast();
   const isNote = subject.evaluation === "note";
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const selectedStudent = report.rows.find((row) => row.student.id === selectedStudentId);
 
   const initial = useMemo(
     () => Object.fromEntries(report.rows.map((r) => [r.student.id, draftFrom(r.grades[subject.id])])) as Record<string, Draft>,
@@ -260,7 +262,21 @@ function SubjectEntry({
   }
 
   const columns: Column<ReportRow>[] = [
-    { key: "name", header: "Élève", sortValue: (r) => r.student.lastName, render: (r) => <span className="font-semibold text-brand-900">{r.student.lastName} {r.student.firstName}</span> },
+    {
+      key: "name",
+      header: "Élève",
+      sortValue: (r) => r.student.lastName,
+      render: (r) => (
+        <button
+          type="button"
+          className="text-left font-semibold text-brand-900 hover:text-brand-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          aria-haspopup="dialog"
+          onClick={() => setSelectedStudentId(r.student.id)}
+        >
+          {r.student.lastName} {r.student.firstName}
+        </button>
+      ),
+    },
     ...(isNote
       ? [
           {
@@ -321,6 +337,17 @@ function SubjectEntry({
         emptyTitle="Aucun élève actif"
         emptyDescription="Affectez des élèves à cette classe pour saisir leurs notes."
       />
+      {selectedStudent && (
+        <StudentGradeEntryModal
+          key={`${selectedStudent.student.id}-${term}`}
+          row={selectedStudent}
+          report={report}
+          term={term}
+          canWrite={canWrite}
+          recordedBy={recordedBy}
+          onClose={() => setSelectedStudentId(null)}
+        />
+      )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-mist-500">
           {canWrite
@@ -336,6 +363,150 @@ function SubjectEntry({
         )}
       </div>
     </>
+  );
+}
+
+function StudentGradeEntryModal({
+  row,
+  report,
+  term,
+  canWrite,
+  recordedBy,
+  onClose,
+}: {
+  row: ReportRow;
+  report: ClassReport;
+  term: Term;
+  canWrite: boolean;
+  recordedBy: string | null;
+  onClose: () => void;
+}) {
+  const save = useSaveGrade();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
+    Object.fromEntries(report.subjects.map((item) => [item.id, draftFrom(row.grades[item.id])])),
+  );
+
+  const entries = report.subjects.map((item) => {
+    const draft = drafts[item.id] ?? { note: "", comment: "" };
+    const grade = row.grades[item.id];
+    const parsed = item.evaluation === "note" ? parseNote(draft.note) : { value: null as number | null };
+    const changed = (item.evaluation === "note" && parsed.value !== (grade?.value ?? null))
+      || draft.comment.trim() !== (grade?.comment ?? "").trim();
+    let error = item.evaluation === "note" ? parsed.error : undefined;
+    if (!error && item.evaluation === "note" && changed && parsed.value === null) {
+      error = "Note requise pour enregistrer";
+    }
+    return { item, draft, parsed, changed, error };
+  });
+  const pending = entries.filter((entry) => entry.changed);
+  const hasErrors = entries.some((entry) => entry.error);
+
+  function update(subjectId: string, patch: Partial<Draft>) {
+    setDrafts((current) => ({
+      ...current,
+      [subjectId]: { ...(current[subjectId] ?? { note: "", comment: "" }), ...patch },
+    }));
+  }
+
+  async function saveChanges() {
+    setSaving(true);
+    let saved = 0;
+    try {
+      for (const entry of pending) {
+        if (entry.error) continue;
+        await save.mutateAsync({
+          input: {
+            studentId: row.student.id,
+            subjectId: entry.item.id,
+            term,
+            value: entry.item.evaluation === "note" ? entry.parsed.value : null,
+            comment: entry.draft.comment,
+          },
+          recordedBy,
+        });
+        saved++;
+      }
+      toast.success(saved > 1 ? `${saved} matières enregistrées.` : "Saisie enregistrée.");
+      onClose();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Notes de ${row.student.firstName} ${row.student.lastName}`}
+      description={`${report.className} · ${TERM_LABELS[term]}`}
+      size="lg"
+      footer={
+        <>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Fermer</button>
+          {canWrite && (
+            <button type="button" className="btn-primary" onClick={saveChanges} disabled={saving || hasErrors || pending.length === 0}>
+              {saving ? "Enregistrement…" : `Enregistrer${pending.length ? ` (${pending.length})` : ""}`}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] text-sm">
+          <thead>
+            <tr className="text-left">
+              <th className="th">Matière</th>
+              <th className="th text-right">Coef.</th>
+              <th className="th">Note /20</th>
+              <th className="th">Appréciation / observation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map(({ item, draft, error }) => (
+              <tr key={item.id} className="border-t border-mist-100">
+                <td className="td font-medium text-brand-900">{item.name}</td>
+                <td className="td text-right">{item.coefficient}</td>
+                <td className="td">
+                  {item.evaluation === "note" ? (
+                    <div>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="input w-24"
+                        aria-label={`Note sur 20 en ${item.name}`}
+                        aria-invalid={!!error}
+                        disabled={!canWrite || saving}
+                        value={draft.note}
+                        placeholder="0 – 20"
+                        onChange={(event) => update(item.id, { note: event.target.value })}
+                      />
+                      {error && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{error}</p>}
+                    </div>
+                  ) : (
+                    <span className="text-mist-500">Observation</span>
+                  )}
+                </td>
+                <td className="td">
+                  <input
+                    type="text"
+                    className="input min-w-[220px]"
+                    aria-label={`${item.evaluation === "note" ? "Appréciation" : "Observation"} en ${item.name}`}
+                    disabled={!canWrite || saving}
+                    maxLength={300}
+                    value={draft.comment}
+                    onChange={(event) => update(item.id, { comment: event.target.value })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
   );
 }
 

@@ -399,12 +399,10 @@ export const localRepository: Repository = {
   async deleteStudent(id) {
     return latency(
       write((data) => {
-        if (data.payments.some((p) => p.studentId === id)) {
-          fail("Suppression impossible : cet élève a des paiements enregistrés. Archivez-le plutôt.");
-        }
         const student = data.students.find((s) => s.id === id) ?? fail("Élève introuvable.");
         data.students = data.students.filter((s) => s.id !== id);
         data.charges = data.charges.filter((c) => c.studentId !== id);
+        data.payments = data.payments.filter((p) => p.studentId !== id);
         data.attendance = data.attendance.filter((a) => a.studentId !== id);
         data.grades = data.grades.filter((g) => g.studentId !== id);
         log(data, `Dossier supprimé : ${student.firstName} ${student.lastName}`, "élève");

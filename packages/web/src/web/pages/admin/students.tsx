@@ -7,7 +7,7 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { Avatar, Badge, PageHeader } from "@/components/ui/misc";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { errorMessage, useToast } from "@/components/ui/toast";
-import { useArchiveStudent, useCharges, useClasses, useDeleteStudent, useRestoreStudent, useStudents, usePayments } from "@/queries/school";
+import { useArchiveStudent, useCharges, useClasses, useDeleteStudent, useRestoreStudent, useStudents } from "@/queries/school";
 import { useAuth } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { ageFrom, formatAr, initials } from "@/lib/format";
@@ -34,7 +34,6 @@ function StudentsView() {
   const students = useStudents();
   const classes = useClasses();
   const charges = useCharges();
-  const payments = usePayments();
   const archive = useArchiveStudent();
   const restore = useRestoreStudent();
   const remove = useDeleteStudent();
@@ -58,7 +57,6 @@ function StudentsView() {
     for (const c of charges.data ?? []) map[c.studentId] = (map[c.studentId] ?? 0) + c.amountDue;
     return map;
   }, [charges.data]);
-  const paidStudentIds = useMemo(() => new Set((payments.data ?? []).map((p) => p.studentId)), [payments.data]);
   const activeCounts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const s of students.data ?? []) if (s.status === "actif" && s.classId) map[s.classId] = (map[s.classId] ?? 0) + 1;
@@ -107,7 +105,6 @@ function StudentsView() {
       header: "Actions",
       className: "text-right",
       render: (s) => {
-        const hasPayments = paidStudentIds.has(s.id);
         return (
           <div className="flex justify-end gap-1">
             <Link href={`/admin/eleves/${s.id}`} className="rounded-lg p-2 text-brand-700 hover:bg-brand-50" aria-label={`Voir ${s.firstName} ${s.lastName}`} title="Voir la fiche" onClick={(e) => e.stopPropagation()}>
@@ -131,8 +128,7 @@ function StudentsView() {
                   type="button"
                   className="rounded-lg p-2 text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={`Supprimer ${s.firstName} ${s.lastName}`}
-                  title={hasPayments ? "Suppression impossible : des paiements sont enregistrés" : "Supprimer"}
-                  disabled={hasPayments}
+                  title="Supprimer"
                   onClick={(e) => { e.stopPropagation(); setConfirm({ kind: "delete", student: s }); }}
                 >
                   <Trash2 className="size-4" />
@@ -258,7 +254,7 @@ function StudentsView() {
         message={
           confirm ? (
             confirm.kind === "delete" ? (
-              <>La fiche de <strong>{confirm.student.firstName} {confirm.student.lastName}</strong> sera supprimée définitivement. Cette action est irréversible.</>
+              <>La fiche de <strong>{confirm.student.firstName} {confirm.student.lastName}</strong>, ses échéances et son historique de paiements seront supprimés définitivement. Cette action est irréversible.</>
             ) : confirm.kind === "restore" ? (
               <><strong>{confirm.student.firstName} {confirm.student.lastName}</strong> redevient un élève actif.</>
             ) : (
