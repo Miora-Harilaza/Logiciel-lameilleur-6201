@@ -4,6 +4,8 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<link rel="icon" href="/favicon.ico" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<meta name="theme-color" content="#173b73" />
 		<meta property="og:image" content="/og-image.png" />
 		<title>LE MEILLEUR — École et gestion scolaire</title>
 		<meta name="description" content="LE MEILLEUR : école du jardin d'enfants au CM2 et logiciel de gestion scolaire." />
@@ -14,5 +16,10 @@
 	<body>
 		<div id="root"></div>
 		<script type="module" src="/src/web/main.tsx"></script>
+		<script>
+			if ("serviceWorker" in navigator) {
+				window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+			}
+		</script>
 	</body>
 </html>

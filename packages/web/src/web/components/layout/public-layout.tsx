@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
-import { GraduationCap, Mail, MapPin, Menu, Phone, X } from "lucide-react";
+import { Download, GraduationCap, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { SCHOOL_INFO } from "@/lib/levels";
 
 const NAV = [
@@ -14,9 +14,50 @@ const NAV = [
   { href: "/contact", label: "Contact" },
 ];
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
+
 export function PublicLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const [open, setOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setShowInstallHelp(false);
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    setIsInstalled(window.matchMedia("(display-mode: standalone)").matches);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) {
+      setShowInstallHelp((visible) => !visible);
+      return;
+    }
+
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") setIsInstalled(true);
+    setInstallPrompt(null);
+  };
 
   useEffect(() => {
     setOpen(false);
@@ -132,6 +173,18 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               <Link href="/galerie" className="hover:text-sun-300">Galerie</Link>
               <Link href="/connexion" className="hover:text-sun-300">Espace connecté</Link>
             </div>
+            {!isInstalled && (
+              <div className="pt-3">
+                <button type="button" onClick={handleInstall} className="inline-flex items-center gap-2 rounded-lg bg-sun-400 px-4 py-2.5 font-bold text-brand-900 transition hover:bg-sun-300">
+                  <Download className="size-4" /> Télécharger l'application
+                </button>
+                {showInstallHelp && (
+                  <p className="mt-3 max-w-sm text-xs leading-relaxed text-brand-200">
+                    Sur Android, ouvrez le menu du navigateur puis choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil ». Sur iPhone, dans Safari, touchez Partager puis « Sur l'écran d'accueil ».
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
         <div className="border-t border-white/10 py-5 text-center text-xs text-brand-300">
