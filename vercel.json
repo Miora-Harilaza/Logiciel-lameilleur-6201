@@ -3,6 +3,6 @@
   "buildCommand": "bun run build:web",
   "outputDirectory": "packages/web/dist",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/:path((?!api/|api$).*)", "destination": "/index.html" }
   ]
 }
