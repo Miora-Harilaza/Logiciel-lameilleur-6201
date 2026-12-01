@@ -5,6 +5,7 @@ import { localRepository } from "./local-repository";
 export const repo: Repository = localRepository;
 
 export type * from "./repository";
-export { hydrate, resetDemoData } from "./local-repository";
+export { hydrate, resetDemoData, resolveRequestedAccount } from "./local-repository";
 export { getSyncStatus, subscribeSync, type SyncStatus } from "./sync";
 export { DEMO_ACCOUNTS, SCHOOL_YEAR, TODAY } from "./seed";
+export { DEMO_PASSWORDS } from "./demo-passwords";

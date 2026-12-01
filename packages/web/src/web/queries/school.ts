@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { repo } from "../lib/data";
-import type { ClassInput, ContactInput, EventInput, GradeInput, InscriptionRequestInput, PaymentInput, StudentInput, SubjectInput } from "../lib/data";
+import type { AccountRequestInput, ClassInput, ContactInput, EventInput, GradeInput, InscriptionRequestInput, PaymentInput, StudentInput, SubjectInput } from "../lib/data";
 import type { LevelCode, Term } from "../lib/types";
 // Seam vers l'API réelle : aujourd'hui les données viennent de lib/data (repository local).
 // Quand une API oRPC existe, son implémentation du Repository utilisera ce client typé.
@@ -22,6 +22,8 @@ export const schoolKeys = {
   charges: [KEY, "charges"] as const,
   payments: [KEY, "payments"] as const,
   inscriptions: [KEY, "inscriptions"] as const,
+  accountRequests: [KEY, "accountRequests"] as const,
+  managedAccounts: [KEY, "managedAccounts"] as const,
   events: [KEY, "events"] as const,
   news: [KEY, "news"] as const,
   albums: [KEY, "albums"] as const,
@@ -44,6 +46,8 @@ export const useFees = () => useQuery({ queryKey: schoolKeys.fees, queryFn: () =
 export const useCharges = () => useQuery({ queryKey: schoolKeys.charges, queryFn: () => repo.listCharges() });
 export const usePayments = () => useQuery({ queryKey: schoolKeys.payments, queryFn: () => repo.listPayments() });
 export const useInscriptions = () => useQuery({ queryKey: schoolKeys.inscriptions, queryFn: () => repo.listInscriptions() });
+export const useAccountRequests = () => useQuery({ queryKey: schoolKeys.accountRequests, queryFn: () => repo.listAccountRequests() });
+export const useManagedAccounts = () => useQuery({ queryKey: schoolKeys.managedAccounts, queryFn: () => repo.listManagedAccounts() });
 export const useEvents = () => useQuery({ queryKey: schoolKeys.events, queryFn: () => repo.listEvents() });
 export const useNews = () => useQuery({ queryKey: schoolKeys.news, queryFn: () => repo.listNews() });
 export const useAlbums = () => useQuery({ queryKey: schoolKeys.albums, queryFn: () => repo.listAlbums() });
@@ -90,6 +94,13 @@ export const useMarkIncomplete = () => useWrite(({ id, missing }: { id: string; 
 export const useRejectInscription = () => useWrite(({ id, reason }: { id: string; reason: string }) => repo.rejectInscription(id, reason));
 export const useAdmitInscription = () => useWrite((id: string) => repo.admitInscription(id));
 export const useSendContact = () => useWrite((input: ContactInput) => repo.sendContactMessage(input));
+
+export const useCreateAccountRequest = () => useWrite((input: AccountRequestInput) => repo.createAccountRequest(input));
+export const useValidateAccountRequest = () => useWrite((id: string) => repo.validateAccountRequest(id));
+export const useActivateAccountRequest = () => useWrite((id: string) => repo.activateAccountRequest(id));
+export const useCancelAccountRequest = () => useWrite((id: string) => repo.cancelAccountRequest(id));
+export const useSetAccountPassword = () =>
+  useWrite((input: { accountId: string; password: string }) => repo.setAccountPassword(input.accountId, input.password));
 
 export const useCreateSubject = () => useWrite((input: SubjectInput) => repo.createSubject(input));
 export const useUpdateSubject = (id: string) => useWrite((input: SubjectInput) => repo.updateSubject(id, input));

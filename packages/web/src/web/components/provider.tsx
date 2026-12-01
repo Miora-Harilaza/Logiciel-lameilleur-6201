@@ -42,15 +42,16 @@ function DataGate({ children }: { children: ReactNode }) {
   );
 }
 
-// Providers globaux : requêtes (TanStack Query), session de démonstration, notifications.
+// Providers globaux : requêtes (TanStack Query), données (DataGate), session de démonstration, notifications.
+// La session est après DataGate : les comptes issus d'une demande sont résolus sur des données déjà chargées.
 export function Provider({ children }: ProviderProps) {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <ToastProvider>
-          <DataGate>{children}</DataGate>
-        </ToastProvider>
-      </AuthProvider>
+      <DataGate>
+        <AuthProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </AuthProvider>
+      </DataGate>
     </QueryClientProvider>
   );
 }

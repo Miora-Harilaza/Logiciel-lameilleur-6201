@@ -16,6 +16,11 @@ export type Permission =
   | "subjects.write"
   | "events.write"
   | "backup.manage"
+  | "accounts.read"
+  | "accounts.validate"
+  | "accounts.activate"
+  | "accounts.cancel"
+  | "accounts.password"
   | "parent.read";
 
 const ALL_ADMIN: Permission[] = [
@@ -34,6 +39,7 @@ const ALL_ADMIN: Permission[] = [
   "subjects.write",
   "events.write",
   "backup.manage",
+  "accounts.read",
 ];
 
 export const ROLE_LABELS: Record<RoleId, string> = {
@@ -47,8 +53,8 @@ export const ROLE_LABELS: Record<RoleId, string> = {
 };
 
 export const ROLE_PERMISSIONS: Record<RoleId, Permission[]> = {
-  admin: ALL_ADMIN,
-  directeur: ALL_ADMIN,
+  admin: [...ALL_ADMIN, "accounts.validate", "accounts.activate", "accounts.password"],
+  directeur: [...ALL_ADMIN, "accounts.cancel"],
   rh: ["dashboard.read", "students.read"],
   comptable: ["dashboard.read", "students.read", "fees.read", "fees.write", "payments.write"],
   enseignant: ["dashboard.read", "students.read", "classes.read", "grades.read", "grades.write"],

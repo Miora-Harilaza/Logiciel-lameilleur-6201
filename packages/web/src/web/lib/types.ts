@@ -203,7 +203,7 @@ export interface ActivityItem {
   id: string;
   at: string;
   text: string;
-  kind: "paiement" | "inscription" | "élève" | "classe" | "annonce";
+  kind: "paiement" | "inscription" | "élève" | "classe" | "annonce" | "compte";
 }
 
 export interface DemoAccount {
@@ -234,10 +234,32 @@ export interface ContactMessage {
   sentAt: string;
 }
 
+export type AccountRequestStatus = "en_attente" | "validé" | "activé" | "annulé";
+
+/** Demande de compte déposée depuis le site public. Le mot de passe n'est stocké que sous forme de hash salé. */
+export interface AccountRequest {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  requestedRole: RoleId;
+  passwordHash: string;
+  status: AccountRequestStatus;
+  submittedAt: string;
+  validatedAt: string | null;
+  activatedAt: string | null;
+  cancelledAt: string | null;
+}
+
 export interface SchoolData {
   version: number;
   /** Messages reçus depuis le formulaire de contact du site public. */
   messages?: ContactMessage[];
+  /** Demandes de compte déposées depuis le site public. */
+  accountRequests?: AccountRequest[];
+  /** Mots de passe personnalisés des comptes de démonstration (id de compte → hash). */
+  accountPasswords?: Record<string, string>;
   schoolYear: string;
   classes: SchoolClass[];
   students: Student[];

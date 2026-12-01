@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { DEMO_ACCOUNTS } from "./data";
+import { DEMO_ACCOUNTS, resolveRequestedAccount } from "./data";
 import { can as canPermission, type Permission } from "./permissions";
 import type { DemoAccount, RoleId } from "./types";
 
@@ -25,13 +25,20 @@ function readSession(): string | null {
   }
 }
 
+function resolveAccount(id: string | null): DemoAccount | null {
+  if (!id) return null;
+  return DEMO_ACCOUNTS.find((a) => a.id === id) ?? resolveRequestedAccount(id);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [accountId, setAccountId] = useState<string | null>(() => readSession());
 
-  const account = useMemo(() => DEMO_ACCOUNTS.find((a) => a.id === accountId) ?? null, [accountId]);
+  // Les comptes de démonstration et les comptes issus d'une demande sont résolus à partir des données chargées.
+  // AuthProvider est rendu après le chargement des données (voir components/provider.tsx).
+  const account = useMemo(() => resolveAccount(accountId), [accountId]);
 
   const login = useCallback((id: string) => {
-    const found = DEMO_ACCOUNTS.find((a) => a.id === id) ?? null;
+    const found = resolveAccount(id);
     if (found) {
       localStorage.setItem(SESSION_KEY, id);
       setAccountId(id);

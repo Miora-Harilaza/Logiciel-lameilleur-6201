@@ -1,8 +1,9 @@
+import { useState, type FormEvent } from "react";
 import { Link, Redirect, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { GraduationCap, UserRound, ArrowLeft } from "lucide-react";
+import { GraduationCap, UserRound, ArrowLeft, Lock, Mail } from "lucide-react";
 import { homePathFor, useAuth } from "@/lib/auth";
-import { DEMO_ACCOUNTS } from "@/lib/data";
+import { DEMO_ACCOUNTS, repo } from "@/lib/data";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { initials } from "@/lib/format";
 import { useToast } from "@/components/ui/toast";
@@ -11,17 +12,71 @@ export default function LoginPage() {
   const { account, role, login } = useAuth();
   const [, navigate] = useLocation();
   const toast = useToast();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [accountError, setAccountError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   if (account && role) return <Redirect to={homePathFor(role)} />;
 
-  function choose(id: string) {
-    const picked = login(id);
-    if (!picked) {
-      toast.error("Compte introuvable.");
-      return;
+  async function submitAccount(e: FormEvent) {
+    e.preventDefault();
+    setChecking(true);
+    setAccountError(null);
+    try {
+      const result = await repo.authenticateAccount(email, accountPassword);
+      if (!result.ok) {
+        setAccountError(
+          result.reason === "non_activé"
+            ? "Votre compte n'est pas encore activé par l'administration."
+            : "Adresse e-mail ou mot de passe incorrect.",
+        );
+        return;
+      }
+      const picked = login(result.accountId);
+      if (!picked) {
+        toast.error("Compte introuvable.");
+        return;
+      }
+      toast.success(`Bienvenue, ${picked.name.split(" ")[0]} !`);
+      navigate(homePathFor(picked.role));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Connexion impossible.");
+    } finally {
+      setChecking(false);
     }
-    toast.success(`Bienvenue, ${picked.name.split(" ")[0]} !`);
-    navigate(homePathFor(picked.role));
+  }
+
+  const selected = DEMO_ACCOUNTS.find((a) => a.id === selectedId) ?? null;
+
+  function pick(id: string) {
+    setSelectedId(id);
+    setPassword("");
+    setError(null);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setChecking(true);
+    try {
+      if (!(await repo.checkAccountPassword(selected.id, password))) {
+        setError("Mot de passe incorrect.");
+        return;
+      }
+      const picked = login(selected.id);
+      if (!picked) {
+        toast.error("Compte introuvable.");
+        return;
+      }
+      toast.success(`Bienvenue, ${picked.name.split(" ")[0]} !`);
+      navigate(homePathFor(picked.role));
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -37,7 +92,7 @@ export default function LoginPage() {
           </span>
           <div>
             <h1 className="text-2xl font-extrabold text-white">Espace privé LE MEILLEUR</h1>
-            <p className="text-sm text-brand-200">Choisissez un profil de démonstration pour explorer l'application.</p>
+            <p className="text-sm text-brand-200">Choisissez votre profil, puis saisissez son mot de passe.</p>
           </div>
         </div>
 
@@ -49,8 +104,9 @@ export default function LoginPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              onClick={() => choose(a.id)}
-              className="group flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-5 text-left backdrop-blur transition hover:-translate-y-0.5 hover:border-sun-400/60 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
+              onClick={() => pick(a.id)}
+              aria-pressed={selectedId === a.id}
+              className={`group flex items-center gap-4 rounded-2xl border p-5 text-left backdrop-blur transition hover:-translate-y-0.5 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun-400 ${selectedId === a.id ? "border-sun-400 bg-white/10" : "border-white/10 bg-white/5 hover:border-sun-400/60"}`}
             >
               <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-sun-400 text-sm font-extrabold text-brand-900">
                 {a.role === "parent" ? <UserRound className="size-5" /> : initials(a.name.split(" ")[0] ?? "", a.name.split(" ").slice(-1)[0] ?? "")}
@@ -63,7 +119,88 @@ export default function LoginPage() {
             </motion.button>
           ))}
         </div>
-        <p className="mt-8 text-xs text-brand-300">Démonstration : aucun mot de passe requis. Les données sont enregistrées dans ce navigateur.</p>
+
+        {selected && (
+          <motion.form
+            key={selected.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            onSubmit={submit}
+            className="mt-6 flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur sm:flex-row sm:items-end"
+          >
+            <label className="flex-1 text-sm font-semibold text-white">
+              <span className="mb-1 flex items-center gap-2"><Lock className="size-4 text-sun-300" /> Mot de passe de {selected.name}</span>
+              <input
+                type="password"
+                aria-label={`Mot de passe de ${selected.name}`}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
+                className="w-full rounded-xl border border-white/20 bg-brand-950/40 px-4 py-2.5 text-white placeholder:text-brand-300 focus:border-sun-400 focus:outline-none focus:ring-2 focus:ring-sun-400/40"
+                placeholder="Mot de passe"
+              />
+            </label>
+            <button type="submit" className="rounded-xl bg-sun-400 px-5 py-2.5 font-bold text-brand-900 hover:bg-sun-300">
+              Se connecter
+            </button>
+            {error && <p role="alert" className="text-sm font-semibold text-red-300 sm:basis-full">{error}</p>}
+          </motion.form>
+        )}
+
+        <section className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur">
+          <h2 className="text-base font-bold text-white">Connexion avec mon compte</h2>
+          <p className="mb-4 text-sm text-brand-200">
+            Pour un compte créé depuis le site. Il doit avoir été activé par l'administration.
+          </p>
+          <form onSubmit={submitAccount} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-end" aria-label="Connexion avec mon compte">
+            <label htmlFor="account-email" className="flex-1 text-sm font-semibold text-white">
+              <span className="mb-1 flex items-center gap-2"><Mail className="size-4 text-sun-300" /> Adresse e-mail</span>
+              <input
+                id="account-email"
+                aria-label="Adresse e-mail"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setAccountError(null);
+                }}
+                className="w-full rounded-xl border border-white/20 bg-brand-950/40 px-4 py-2.5 text-white placeholder:text-brand-300 focus:border-sun-400 focus:outline-none focus:ring-2 focus:ring-sun-400/40"
+                placeholder="prenom.nom@exemple.com"
+              />
+            </label>
+            <label htmlFor="account-password" className="flex-1 text-sm font-semibold text-white">
+              <span className="mb-1 flex items-center gap-2"><Lock className="size-4 text-sun-300" /> Mot de passe</span>
+              <input
+                id="account-password"
+                aria-label="Mot de passe"
+                type="password"
+                autoComplete="current-password"
+                value={accountPassword}
+                onChange={(e) => {
+                  setAccountPassword(e.target.value);
+                  setAccountError(null);
+                }}
+                className="w-full rounded-xl border border-white/20 bg-brand-950/40 px-4 py-2.5 text-white placeholder:text-brand-300 focus:border-sun-400 focus:outline-none focus:ring-2 focus:ring-sun-400/40"
+              />
+            </label>
+            <button type="submit" disabled={checking} className="rounded-xl bg-sun-400 px-5 py-2.5 font-bold text-brand-900 hover:bg-sun-300 disabled:opacity-60">
+              {checking ? "Vérification…" : "Se connecter"}
+            </button>
+            {accountError && <p role="alert" className="text-sm font-semibold text-red-300 sm:basis-full">{accountError}</p>}
+          </form>
+          <p className="mt-4 text-sm text-brand-200">
+            Pas encore de compte ?{" "}
+            <Link href="/creer-un-compte" className="font-bold text-sun-300 hover:text-white hover:underline">
+              Créer un compte
+            </Link>
+          </p>
+        </section>
+
+        <p className="mt-8 text-xs text-brand-300">Accès par mot de passe statique (démonstration). Les données sont enregistrées dans ce navigateur.</p>
       </div>
     </div>
   );

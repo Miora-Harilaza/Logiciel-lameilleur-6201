@@ -9,6 +9,7 @@ import { GalleryPage } from "./pages/public/gallery";
 import { NewsPage } from "./pages/public/news";
 import { AdmissionsPage } from "./pages/public/admissions";
 import { ContactPage } from "./pages/public/contact";
+import { CreateAccountPage } from "./pages/public/create-account";
 import LoginPage from "./pages/auth/login";
 import AdminDashboardPage from "./pages/admin/dashboard";
 import StudentsPage from "./pages/admin/students";
@@ -20,6 +21,8 @@ import AdminEcolagePage from "./pages/admin/ecolage";
 import AdminInscriptionsPage from "./pages/admin/inscriptions";
 import AdminGradesPage from "./pages/admin/grades";
 import AdminBackupsPage from "./pages/admin/backups";
+import AdminAccountRequestsPage from "./pages/admin/account-requests";
+import AdminSettingsPage from "./pages/admin/settings";
 import ParentDashboardPage from "./pages/parent/dashboard";
 import { NotFoundPage } from "./pages/not-found";
 
@@ -37,6 +40,7 @@ function App() {
         <Route path="/admissions" component={AdmissionsPage} />
         <Route path="/contact" component={ContactPage} />
         <Route path="/connexion" component={LoginPage} />
+        <Route path="/creer-un-compte" component={CreateAccountPage} />
 
         <Route path="/admin" component={AdminDashboardPage} />
         <Route path="/admin/eleves" component={StudentsPage} />
@@ -47,6 +51,8 @@ function App() {
         <Route path="/admin/ecolage" component={AdminEcolagePage} />
         <Route path="/admin/inscriptions" component={AdminInscriptionsPage} />
         <Route path="/admin/notes" component={AdminGradesPage} />
+        <Route path="/admin/comptes" component={AdminAccountRequestsPage} />
+        <Route path="/admin/parametres" component={AdminSettingsPage} />
         <Route path="/admin/sauvegarde" component={AdminBackupsPage} />
 
         <Route path="/espace-parent" component={ParentDashboardPage} />

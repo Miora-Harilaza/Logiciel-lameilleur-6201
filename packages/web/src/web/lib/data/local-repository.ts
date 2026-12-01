@@ -1,4 +1,5 @@
 import type {
+  AccountRequest,
   ActivityItem,
   AttendanceRecord,
   Charge,
@@ -20,11 +21,17 @@ import type {
   Term,
 } from "../types";
 import { CHARGE_MONTHS } from "../types";
+import type { DemoAccount } from "../types";
+import { ROLE_LABELS } from "../permissions";
 import { client } from "../api";
 import { queueSave } from "./sync";
 import { LEVEL_BY_CODE } from "../levels";
-import { buildSeed, monthDate, SCHOOL_YEAR, TODAY } from "./seed";
+import { buildSeed, DEMO_ACCOUNTS, monthDate, SCHOOL_YEAR, TODAY } from "./seed";
+import { DEMO_PASSWORDS } from "./demo-passwords";
 import type {
+  AccountLoginResult,
+  AccountRequestInput,
+  ManagedAccount,
   ChargeStatus,
   ClassReport,
   ContactInput,
@@ -107,6 +114,58 @@ function fail(message: string): never {
 function log(data: SchoolData, text: string, kind: ActivityItem["kind"]) {
   data.activity.unshift({ id: `a${Date.now()}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), text, kind });
   data.activity = data.activity.slice(0, 30);
+}
+
+// ---------- comptes demandés ----------
+// Hash SHA-256 salé : "sel:empreinte". Suffisant pour la démo locale, pas pour une vraie authentification.
+
+function toHex(buffer: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashPassword(password: string, salt?: string): Promise<string> {
+  const actualSalt = salt ?? toHex(crypto.getRandomValues(new Uint8Array(16)).buffer);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${actualSalt}:${password}`));
+  return `${actualSalt}:${toHex(digest)}`;
+}
+
+async function passwordMatches(password: string, stored: string): Promise<boolean> {
+  const salt = stored.split(":")[0];
+  if (!salt) return false;
+  return (await hashPassword(password, salt)) === stored;
+}
+
+function requestsOf(data: SchoolData): AccountRequest[] {
+  data.accountRequests ??= [];
+  return data.accountRequests;
+}
+
+/** Préfixe des identifiants de compte issus d'une demande : "req-<id de la demande>". */
+const REQUEST_ACCOUNT_PREFIX = "req-";
+
+/**
+ * Compte connecté à partir d'une demande activée. Synchrone : lit le cache déjà chargé.
+ * Renvoie null si le compte n'existe pas, n'est pas activé, ou n'est pas un compte de demande.
+ */
+export function resolveRequestedAccount(accountId: string): DemoAccount | null {
+  if (!cache || !accountId.startsWith(REQUEST_ACCOUNT_PREFIX)) return null;
+  const request = (cache.accountRequests ?? []).find((r) => `${REQUEST_ACCOUNT_PREFIX}${r.id}` === accountId);
+  if (!request || request.status !== "activé") return null;
+  return {
+    id: accountId,
+    role: request.requestedRole,
+    name: `${request.firstName} ${request.lastName}`,
+    title: ROLE_LABELS[request.requestedRole],
+    ...(request.requestedRole === "parent" ? { childrenIds: [] } : {}),
+  };
+}
+
+function accountRequestOf(data: SchoolData, id: string): AccountRequest {
+  return requestsOf(data).find((r) => r.id === id) ?? fail("Demande introuvable.");
+}
+
+function accountLabel(request: AccountRequest): string {
+  return `${request.firstName} ${request.lastName} (${ROLE_LABELS[request.requestedRole]})`;
 }
 
 function trimEvent(input: EventInput): Omit<SchoolEvent, "id"> {
@@ -763,6 +822,137 @@ export const localRepository: Repository = {
         return message;
       }),
     );
+  },
+
+  // Comptes demandés
+  async listAccountRequests() {
+    // Le hash ne quitte jamais le dépôt.
+    return latency(load().accountRequests ?? []).then((list) => list.map((r) => ({ ...r, passwordHash: "" })));
+  },
+  async createAccountRequest(input: AccountRequestInput) {
+    const email = input.email.trim().toLowerCase();
+    const passwordHash = await hashPassword(input.password);
+    return latency(
+      write((data) => {
+        const duplicate = requestsOf(data).some((r) => r.status !== "annulé" && r.email.toLowerCase() === email);
+        if (duplicate) fail("Une demande existe déjà avec cette adresse e-mail.");
+        const request: AccountRequest = {
+          id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          email,
+          phone: input.phone.trim(),
+          requestedRole: input.requestedRole,
+          passwordHash,
+          status: "en_attente",
+          submittedAt: new Date().toISOString(),
+          validatedAt: null,
+          activatedAt: null,
+          cancelledAt: null,
+        };
+        requestsOf(data).unshift(request);
+        log(data, `Nouvelle demande de compte : ${accountLabel(request)}`, "compte");
+        return { ...request, passwordHash: "" };
+      }),
+    );
+  },
+  async validateAccountRequest(id) {
+    return latency(
+      write((data) => {
+        const request = accountRequestOf(data, id);
+        if (request.status !== "en_attente") fail("Seule une demande en attente peut être validée.");
+        request.status = "validé";
+        request.validatedAt = new Date().toISOString();
+        log(data, `Compte validé : ${accountLabel(request)}`, "compte");
+        return { ...request, passwordHash: "" };
+      }),
+    );
+  },
+  async activateAccountRequest(id) {
+    return latency(
+      write((data) => {
+        const request = accountRequestOf(data, id);
+        if (request.status !== "validé") fail("Seul un compte validé peut être activé.");
+        request.status = "activé";
+        request.activatedAt = new Date().toISOString();
+        log(data, `Compte activé : ${accountLabel(request)}`, "compte");
+        return { ...request, passwordHash: "" };
+      }),
+    );
+  },
+  async cancelAccountRequest(id) {
+    return latency(
+      write((data) => {
+        const request = accountRequestOf(data, id);
+        if (request.status !== "en_attente" && request.status !== "validé") fail("Un compte déjà activé ne peut plus être annulé.");
+        request.status = "annulé";
+        request.cancelledAt = new Date().toISOString();
+        log(data, `Demande de compte annulée : ${accountLabel(request)}`, "compte");
+        return { ...request, passwordHash: "" };
+      }),
+    );
+  },
+  async listManagedAccounts(): Promise<ManagedAccount[]> {
+    const data = load();
+    const demo: ManagedAccount[] = DEMO_ACCOUNTS.map((a) => ({
+      id: a.id,
+      name: a.name,
+      title: a.title,
+      role: a.role,
+      source: "démo",
+      customPassword: !!data.accountPasswords?.[a.id],
+    }));
+    const requested: ManagedAccount[] = requestsOf(data)
+      .filter((r) => r.status === "activé")
+      .map((r) => ({
+        id: `${REQUEST_ACCOUNT_PREFIX}${r.id}`,
+        name: `${r.firstName} ${r.lastName}`,
+        title: ROLE_LABELS[r.requestedRole],
+        role: r.requestedRole,
+        source: "demande",
+        customPassword: true,
+      }));
+    return latency([...demo, ...requested]);
+  },
+  async setAccountPassword(accountId: string, password: string) {
+    if (password.length < 8) fail("Le mot de passe doit contenir au moins 8 caractères.");
+    const passwordHash = await hashPassword(password);
+    return latency(
+      write((data) => {
+        if (accountId.startsWith(REQUEST_ACCOUNT_PREFIX)) {
+          const id = accountId.slice(REQUEST_ACCOUNT_PREFIX.length);
+          const request = accountRequestOf(data, id);
+          if (request.status !== "activé") fail("Seul un compte activé peut recevoir un nouveau mot de passe.");
+          request.passwordHash = passwordHash;
+          log(data, `Mot de passe modifié : ${accountLabel(request)}`, "compte");
+          return;
+        }
+        const account = DEMO_ACCOUNTS.find((a) => a.id === accountId) ?? fail("Compte introuvable.");
+        data.accountPasswords = { ...data.accountPasswords, [accountId]: passwordHash };
+        log(data, `Mot de passe modifié : ${account.name}`, "compte");
+      }),
+    );
+  },
+  async checkAccountPassword(accountId: string, password: string): Promise<boolean> {
+    if (accountId.startsWith(REQUEST_ACCOUNT_PREFIX)) {
+      const request = requestsOf(load()).find((r) => `${REQUEST_ACCOUNT_PREFIX}${r.id}` === accountId);
+      return !!request && (await passwordMatches(password, request.passwordHash));
+    }
+    const custom = load().accountPasswords?.[accountId];
+    if (custom) return passwordMatches(password, custom);
+    const fallback = DEMO_PASSWORDS[accountId];
+    return fallback !== undefined && fallback === password;
+  },
+  async authenticateAccount(email: string, password: string): Promise<AccountLoginResult> {
+    const address = email.trim().toLowerCase();
+    const request = requestsOf(load())
+      .filter((r) => r.status !== "annulé" && r.email.toLowerCase() === address)
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0];
+    if (!request || !(await passwordMatches(password, request.passwordHash))) {
+      return latency({ ok: false, reason: "invalide" } as AccountLoginResult);
+    }
+    if (request.status !== "activé") return latency({ ok: false, reason: "non_activé" } as AccountLoginResult);
+    return latency({ ok: true, accountId: `${REQUEST_ACCOUNT_PREFIX}${request.id}` } as AccountLoginResult);
   },
 
   // Vue d'ensemble

@@ -3,6 +3,7 @@
 // (fetch/oRPC) qui respecte les mêmes signatures, puis l'exporter dans repository-instance.ts.
 
 import type {
+  AccountRequest,
   ActivityItem,
   AttendanceRecord,
   Charge,
@@ -17,6 +18,7 @@ import type {
   Parent,
   Payment,
   PaymentMethod,
+  RoleId,
   SchoolClass,
   SchoolEvent,
   EventCategory,
@@ -118,6 +120,28 @@ export interface ContactInput {
   subject: string;
   message: string;
 }
+
+export interface AccountRequestInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  requestedRole: RoleId;
+  password: string;
+}
+
+/** Compte géré par l'administration : compte de démonstration ou compte créé depuis le site. */
+export interface ManagedAccount {
+  id: string;
+  name: string;
+  title: string;
+  role: RoleId;
+  source: "démo" | "demande";
+  /** Vrai si le mot de passe a été défini par l'administration (sinon, mot de passe par défaut). */
+  customPassword: boolean;
+}
+
+export type AccountLoginResult = { ok: true; accountId: string } | { ok: false; reason: "invalide" | "non_activé" };
 
 export interface SubjectInput {
   name: string;
@@ -230,6 +254,19 @@ export interface Repository {
 
   // Contact
   sendContactMessage(input: ContactInput): Promise<ContactMessage>;
+
+  // Comptes demandés depuis le site public
+  listAccountRequests(): Promise<AccountRequest[]>;
+  createAccountRequest(input: AccountRequestInput): Promise<AccountRequest>;
+  validateAccountRequest(id: string): Promise<AccountRequest>;
+  activateAccountRequest(id: string): Promise<AccountRequest>;
+  cancelAccountRequest(id: string): Promise<AccountRequest>;
+  authenticateAccount(email: string, password: string): Promise<AccountLoginResult>;
+
+  // Mots de passe des comptes (administration)
+  listManagedAccounts(): Promise<ManagedAccount[]>;
+  setAccountPassword(accountId: string, password: string): Promise<void>;
+  checkAccountPassword(accountId: string, password: string): Promise<boolean>;
 
   // Vue d'ensemble
   listAttendance(): Promise<AttendanceRecord[]>;

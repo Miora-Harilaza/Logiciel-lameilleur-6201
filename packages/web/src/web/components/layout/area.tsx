@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, Users, School, Wallet, ClipboardList, Baby, BookOpen, CalendarDays, DatabaseBackup } from "lucide-react";
+import { LayoutDashboard, Users, School, Wallet, ClipboardList, Baby, BookOpen, CalendarDays, DatabaseBackup, UserPlus, Settings } from "lucide-react";
 import { AppShell, type NavItem } from "./app-shell";
 import { useAuth } from "@/lib/auth";
 import { can, type Permission } from "@/lib/permissions";
@@ -12,6 +12,8 @@ const ADMIN_NAV: (NavItem & { permission: Permission })[] = [
   { href: "/admin/evenements", label: "Événements", icon: CalendarDays, permission: "events.write" },
   { href: "/admin/ecolage", label: "Écolage", icon: Wallet, permission: "fees.read" },
   { href: "/admin/inscriptions", label: "Inscriptions", icon: ClipboardList, permission: "inscriptions.read" },
+  { href: "/admin/comptes", label: "Demandes de compte", icon: UserPlus, permission: "accounts.read" },
+  { href: "/admin/parametres", label: "Paramètres", icon: Settings, permission: "accounts.password" },
   { href: "/admin/sauvegarde", label: "Sauvegarde", icon: DatabaseBackup, permission: "backup.manage" },
 ];
 
