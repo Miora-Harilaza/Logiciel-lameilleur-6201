@@ -1,4 +1,4 @@
-import { Redirect, Route, Switch } from "wouter";
+import { Route, Switch } from "wouter";
 import { AgentFeedback } from "@runablehq/website-runtime";
 import { Provider } from "./components/provider";
 import AboutPage from "./pages/public/about";
@@ -8,6 +8,7 @@ import { GalleryPage } from "./pages/public/gallery";
 import { NewsPage } from "./pages/public/news";
 import { AdmissionsPage } from "./pages/public/admissions";
 import { ContactPage } from "./pages/public/contact";
+import HomePage from "./pages/public/home";
 import { CreateAccountPage } from "./pages/public/create-account";
 import LoginPage from "./pages/auth/login";
 import AdminDashboardPage from "./pages/admin/dashboard";
@@ -29,7 +30,7 @@ function App() {
   return (
     <Provider>
       <Switch>
-        <Route path="/" component={() => <Redirect to="/connexion" />} />
+        <Route path="/" component={HomePage} />
         <Route path="/a-propos" component={AboutPage} />
         <Route path="/classes" component={ClassesPage} />
         <Route path="/classes/:code" component={ClassDetailPage} />
