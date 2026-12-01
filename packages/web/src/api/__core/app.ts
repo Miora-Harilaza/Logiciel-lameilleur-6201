@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { os, type Router } from "@orpc/server";
+import { os, type AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 
 /**
@@ -26,7 +26,7 @@ export interface RpcContext {
 export const base = os.$context<RpcContext>();
 
 /** Assembles the HTTP mount: CORS → /api/health → oRPC procedures at /api/rpc/*. */
-export function createApp(router: Router<Record<never, never>, RpcContext>) {
+export function createApp(router: AnyRouter) {
   const app = new Hono().use(
     cors({
       origin: (origin) => origin ?? "*",
