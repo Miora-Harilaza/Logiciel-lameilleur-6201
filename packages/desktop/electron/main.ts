@@ -38,7 +38,9 @@ function createWindow() {
   if (isDev) {
     win.loadURL(WEB_DEV_URL);
   } else {
-    win.loadFile(path.join(WEB_DIST, "index.html"));
+    // The installed app opens the deployed site so published web changes are
+    // available immediately, without rebuilding or reinstalling the desktop app.
+    win.loadURL(process.env.WEBSITE_URL ?? "https://xyz.runable.site");
   }
 }
 
