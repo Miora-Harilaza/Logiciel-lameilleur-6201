@@ -38,6 +38,26 @@ export const backups = {
     const rows = await db.select().from(schema.backups).where(eq(schema.backups.id, input.id)).limit(1);
     const row = rows[0];
     if (!row) throw new Error("Sauvegarde introuvable.");
-    return { filename: `lemeilleur-sauvegarde-${row.createdAt.slice(0, 19).replace(/[:T]/g, "-")}.json`, json: row.data };
+    const backupRows = await db.select().from(schema.backups).orderBy(desc(schema.backups.createdAt));
+    const fullExport = {
+      format: "lemeilleur-database-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      backup: { id: row.id, createdAt: row.createdAt, kind: row.kind, label: row.label },
+      tables: {
+        school_state: [{ id: STATE_ID, data: row.data, updated_at: row.createdAt }],
+        backups: backupRows.map((backup) => ({
+          id: backup.id,
+          created_at: backup.createdAt,
+          kind: backup.kind,
+          label: backup.label,
+          data: backup.data,
+        })),
+      },
+    };
+    return {
+      filename: `lemeilleur-sauvegarde-${row.createdAt.slice(0, 19).replace(/[:T]/g, "-")}.json`,
+      json: JSON.stringify(fullExport, null, 2),
+    };
   }),
 };

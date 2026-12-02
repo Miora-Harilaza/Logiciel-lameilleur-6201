@@ -43,8 +43,9 @@ function BackupsView() {
 
   async function handleCreate() {
     try {
-      await create.mutateAsync({});
-      toast.success("Sauvegarde créée.");
+      const backup = await create.mutateAsync({});
+      await downloadBackupFile(backup.id);
+      toast.success("Sauvegarde créée et exportée en JSON.");
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -106,7 +107,7 @@ function BackupsView() {
         description="Les données de l'école sont stockées sur Neon PostgreSQL. Une sauvegarde est une copie complète, téléchargeable en JSON."
         actions={
           <button type="button" className="btn-primary" disabled={create.isPending} onClick={handleCreate}>
-            <HardDriveDownload className="size-4" /> {create.isPending ? "Sauvegarde…" : "Sauvegarder maintenant"}
+            <HardDriveDownload className="size-4" /> {create.isPending ? "Sauvegarde…" : "Sauvegarder et exporter JSON"}
           </button>
         }
       />
