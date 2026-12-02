@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, GraduationCap, Mail, MapPin, Menu, Phone, X } from "lucide-react";
+import { BookOpen, CalendarDays, Download, GraduationCap, Home, Info, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { SCHOOL_INFO } from "@/lib/levels";
 
 const NAV = [
@@ -12,6 +12,13 @@ const NAV = [
   { href: "/actualites", label: "Actualités" },
   { href: "/admissions", label: "Admissions" },
   { href: "/contact", label: "Contact" },
+];
+
+const MOBILE_NAV = [
+  { href: "/", label: "Accueil", icon: Home },
+  { href: "/a-propos", label: "À propos", icon: Info },
+  { href: "/classes", label: "Classes", icon: BookOpen },
+  { href: "/evenements", label: "Événements", icon: CalendarDays },
 ];
 
 type BeforeInstallPromptEvent = Event & {
@@ -96,9 +103,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <Link href="/admissions" className="btn-accent hidden md:inline-flex">
               Inscrire mon enfant
             </Link>
-            <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-brand-900 hover:bg-mist-100 xl:hidden" aria-label="Ouvrir le menu">
-              <Menu className="size-6" />
-            </button>
           </div>
         </div>
 
@@ -107,10 +111,10 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <div className="fixed inset-0 z-50 xl:hidden">
               <motion.div className="absolute inset-0 bg-brand-900/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
               <motion.div
-                className="absolute inset-y-0 right-0 flex w-80 max-w-[88vw] flex-col bg-white p-6 shadow-lift"
-                initial={{ x: "100%" }}
-                animate={{ x: 0 }}
-                exit={{ x: "100%" }}
+                className="absolute inset-x-0 bottom-0 flex max-h-[85vh] w-full flex-col rounded-t-3xl bg-white p-6 shadow-lift"
+                initial={{ y: "100%" }}
+                animate={{ y: 0 }}
+                exit={{ y: "100%" }}
                 transition={{ type: "tween", duration: 0.22 }}
               >
                 <div className="mb-6 flex items-center justify-between">
@@ -129,11 +133,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                     </Link>
                   ))}
                 </nav>
-                <div className="mt-auto flex flex-col gap-3">
-                  <Link href="/admissions" className="btn-accent">
+                <div className="mt-auto flex flex-col items-center gap-3 pt-6">
+                  <Link href="/admissions" className="btn-accent w-full max-w-sm">
                     Inscrire mon enfant
                   </Link>
-                  <Link href="/connexion" className="btn-secondary">
+                  <Link href="/connexion" className="btn-secondary w-full max-w-sm">
                     Espace connecté
                   </Link>
                 </div>
@@ -145,7 +149,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="bg-brand-900 text-brand-100">
+      <footer className="bg-brand-900 pb-16 text-brand-100 xl:pb-0">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-3">
@@ -191,6 +195,22 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           © {new Date().getFullYear()} LE MEILLEUR · Tous droits réservés
         </div>
       </footer>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-mist-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur xl:hidden" aria-label="Navigation mobile">
+        {MOBILE_NAV.map(({ href, label, icon: Icon }) => {
+          const active = location === href || (href !== "/" && location.startsWith(`${href}/`));
+          return (
+            <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-semibold ${active ? "text-brand-700" : "text-mist-500 hover:text-brand-700"}`}>
+              <Icon className="size-5" />
+              <span className="truncate">{label}</span>
+            </Link>
+          );
+        })}
+        <button type="button" onClick={() => setOpen(true)} className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-semibold text-mist-500 hover:text-brand-700" aria-label="Ouvrir les autres rubriques">
+          <Menu className="size-5" />
+          <span>Menu</span>
+        </button>
+      </nav>
     </div>
   );
 }

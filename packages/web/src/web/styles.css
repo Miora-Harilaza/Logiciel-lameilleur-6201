@@ -90,3 +90,9 @@
 html, body, #root {
   min-height: 100%;
 }
+
+@media (max-width: 767px) {
+  body {
+    background-color: #fff;
+  }
+}

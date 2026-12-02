@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, Redirect, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { GraduationCap, UserRound, ArrowLeft, Lock, Mail } from "lucide-react";
+import { GraduationCap, UserRound, ArrowLeft, Lock, Mail, Eye, EyeOff } from "lucide-react";
 import { homePathFor, useAuth } from "@/lib/auth";
 import { DEMO_ACCOUNTS, repo } from "@/lib/data";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { initials } from "@/lib/format";
 import { useToast } from "@/components/ui/toast";
+import { Modal } from "@/components/ui/modal";
 
 export default function LoginPage() {
   const { account, role, login } = useAuth();
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const toast = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
@@ -55,6 +57,14 @@ export default function LoginPage() {
   function pick(id: string) {
     setSelectedId(id);
     setPassword("");
+    setShowPassword(false);
+    setError(null);
+  }
+
+  function closePasswordModal() {
+    setSelectedId(null);
+    setPassword("");
+    setShowPassword(false);
     setError(null);
   }
 
@@ -120,35 +130,49 @@ export default function LoginPage() {
           ))}
         </div>
 
-        {selected && (
-          <motion.form
-            key={selected.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            onSubmit={submit}
-            className="mt-6 flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur sm:flex-row sm:items-end"
-          >
-            <label className="flex-1 text-sm font-semibold text-white">
-              <span className="mb-1 flex items-center gap-2"><Lock className="size-4 text-sun-300" /> Mot de passe de {selected.name}</span>
-              <input
-                type="password"
-                aria-label={`Mot de passe de ${selected.name}`}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError(null);
-                }}
-                className="w-full rounded-xl border border-white/20 bg-brand-950/40 px-4 py-2.5 text-white placeholder:text-brand-300 focus:border-sun-400 focus:outline-none focus:ring-2 focus:ring-sun-400/40"
-                placeholder="Mot de passe"
-              />
-            </label>
-            <button type="submit" className="rounded-xl bg-sun-400 px-5 py-2.5 font-bold text-brand-900 hover:bg-sun-300">
-              Se connecter
-            </button>
-            {error && <p role="alert" className="text-sm font-semibold text-red-300 sm:basis-full">{error}</p>}
-          </motion.form>
-        )}
+        <Modal
+          open={Boolean(selected)}
+          onClose={closePasswordModal}
+          title="Connexion à votre espace"
+          description={selected ? `${ROLE_LABELS[selected.role]} · ${selected.name}` : undefined}
+          size="sm"
+        >
+          {selected && (
+            <form key={selected.id} onSubmit={submit} className="flex flex-col gap-4">
+              <label className="text-sm font-semibold text-brand-900">
+                <span className="mb-1 flex items-center gap-2"><Lock className="size-4 text-sun-500" /> Mot de passe</span>
+                <span className="relative block">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    aria-label={`Mot de passe de ${selected.name}`}
+                    autoComplete="current-password"
+                    autoFocus
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError(null);
+                    }}
+                    className="w-full rounded-xl border border-mist-300 bg-white px-4 py-2.5 pr-12 text-ink placeholder:text-mist-400 focus:border-sun-400 focus:outline-none focus:ring-2 focus:ring-sun-400/40"
+                    placeholder="Mot de passe"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                    aria-pressed={showPassword}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-mist-500 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun-400"
+                  >
+                    {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                  </button>
+                </span>
+              </label>
+              {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
+              <button type="submit" disabled={checking} className="rounded-xl bg-sun-400 px-5 py-2.5 font-bold text-brand-900 hover:bg-sun-300 disabled:opacity-60">
+                {checking ? "Vérification…" : "Se connecter"}
+              </button>
+            </form>
+          )}
+        </Modal>
 
         <section className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur">
           <h2 className="text-base font-bold text-white">Connexion avec mon compte</h2>

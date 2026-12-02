@@ -30,11 +30,13 @@ interface Props {
   classes: SchoolClass[];
   /** Élève présélectionné (ex. depuis sa fiche). */
   initialStudentId?: string;
+  /** Échéance présélectionnée (ex. depuis la liste des impayés). */
+  initialChargeId?: string;
   onClose: () => void;
 }
 
 /** Encaissement d'un versement sur une échéance. Le montant ne peut pas dépasser le reste à payer. */
-export function PaymentFormModal({ students, charges, classes, initialStudentId, onClose }: Props) {
+export function PaymentFormModal({ students, charges, classes, initialStudentId, initialChargeId, onClose }: Props) {
   const record = useRecordPayment();
   const toast = useToast();
   const [saved, setSaved] = useState<{ payment: Payment; charge: ChargeStatus; student: Student; className: string; remainingAfter: number } | null>(null);
@@ -46,6 +48,9 @@ export function PaymentFormModal({ students, charges, classes, initialStudentId,
   }, [students, charges]);
 
   const firstStudent = initialStudentId && openStudents.some((s) => s.id === initialStudentId) ? initialStudentId : openStudents[0]?.id ?? "";
+  const firstCharge = initialChargeId
+    ? charges.find((c) => c.id === initialChargeId && c.studentId === firstStudent && c.remaining > 0)
+    : undefined;
 
   const {
     register,
@@ -58,8 +63,8 @@ export function PaymentFormModal({ students, charges, classes, initialStudentId,
     resolver: zodResolve(schema),
     defaultValues: {
       studentId: firstStudent,
-      chargeId: "",
-      amount: "",
+      chargeId: firstCharge?.id ?? "",
+      amount: firstCharge ? String(firstCharge.remaining) : "",
       method: "Espèces",
       paidAt: todayIso(),
     },

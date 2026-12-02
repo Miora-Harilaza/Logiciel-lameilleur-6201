@@ -103,10 +103,10 @@ function useEcolageData() {
   return { students, classes, charges, payments, isLoading, studentById, classById, chargeById, className };
 }
 
-function PaymentsModalHost({ onClose }: { onClose: () => void }) {
+function PaymentsModalHost({ onClose, initialStudentId, initialChargeId }: { onClose: () => void; initialStudentId?: string; initialChargeId?: string }) {
   const data = useEcolageData();
   if (data.isLoading) return null;
-  return <PaymentFormModal students={data.students.data ?? []} charges={data.charges.data ?? []} classes={data.classes.data ?? []} onClose={onClose} />;
+  return <PaymentFormModal students={data.students.data ?? []} charges={data.charges.data ?? []} classes={data.classes.data ?? []} initialStudentId={initialStudentId} initialChargeId={initialChargeId} onClose={onClose} />;
 }
 
 /* ---------- Grille tarifaire ---------- */
@@ -308,7 +308,10 @@ function PaymentsTab() {
 /* ---------- Impayés ---------- */
 
 function UnpaidTab() {
+  const { role } = useAuth();
   const data = useEcolageData();
+  const canPay = can(role, "payments.write");
+  const [payingCharge, setPayingCharge] = useState<ChargeStatus | null>(null);
   const [status, setStatus] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const today = todayIso();
@@ -332,6 +335,16 @@ function UnpaidTab() {
   const exportRows = () => rows.map((c) => ({ c, s: data.studentById[c.studentId] }));
 
   const columns: Column<ChargeStatus>[] = [
+    ...(canPay ? [{
+      key: "actions",
+      header: "Action",
+      className: "text-right",
+      render: (c: ChargeStatus) => (
+        <button type="button" className="btn-primary px-3 py-1.5" onClick={() => setPayingCharge(c)} aria-label={`Payer ${c.label} pour ${data.studentById[c.studentId]?.firstName ?? "l'élève"}`}>
+          <Banknote className="size-4" /> Payer
+        </button>
+      ),
+    } satisfies Column<ChargeStatus>] : []),
     {
       key: "student",
       header: "Élève",
@@ -429,6 +442,13 @@ function UnpaidTab() {
           <FileDown className="size-4" /> Exporter Excel
         </button>
       </div>
+      {payingCharge && (
+        <PaymentsModalHost
+          initialStudentId={payingCharge.studentId}
+          initialChargeId={payingCharge.id}
+          onClose={() => setPayingCharge(null)}
+        />
+      )}
     </div>
   );
 }

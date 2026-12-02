@@ -72,3 +72,7 @@ scripts/
 !packages/mobile/scripts/
 packages/mobile/scripts/*
 !packages/mobile/scripts/generate-ios-certs.py
+
+# Aider Studio (auto-added)
+REPO_MAP.md
+.aider/
